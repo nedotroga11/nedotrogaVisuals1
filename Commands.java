@@ -15,8 +15,13 @@ public final class Commands {
             case ".help" -> {
                 NedotrogaClient.say(".bind <клавиша> <модуль> | .bind remove <модуль> | .bind list");
                 NedotrogaClient.say(".gps <x> <z> | .gps here | .gps off");
-                NedotrogaClient.say(".toggle <модуль> | .coords");
+                NedotrogaClient.say(".toggle <модуль> | .coords | .hud reset | T + мышь: двигать HUD");
                 NedotrogaClient.say("Модули: " + String.join(", ", Modules.NAMES));
+            }
+            case ".hud" -> {
+                Config.I.hudPos.clear();
+                Config.save();
+                NedotrogaClient.say("Позиции HUD сброшены");
             }
             case ".toggle" -> NedotrogaClient.say(a.length > 1 ? Modules.toggle(a[1]) : ".toggle <модуль>");
             case ".bind" -> bind(a);

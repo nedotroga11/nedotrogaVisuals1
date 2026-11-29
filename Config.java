@@ -16,7 +16,9 @@ public class Config {
     public static Config I = new Config();
 
     public boolean hud = true, killEffect = true, hitbox = true, hat = false, cape = false,
-            aura = false, trail = false, sprint = false, durabilityWarn = true, deathPoint = true;
+            aura = false, trail = false, sprint = false, durabilityWarn = true, deathPoint = true,
+            jumpCircle = false, targetRing = true;
+    public Map<String, int[]> hudPos = new HashMap<>();
     public int weather = 0;                 // 0 сервер, 1 ясно, 2 дождь, 3 гроза, 4 снег
     public int cosmeticColor = 0;
     public int handX = 0, handY = 0, handZ = 0;   // сотые доли блока
@@ -32,6 +34,7 @@ public class Config {
                 Config c = GSON.fromJson(Files.readString(FILE), Config.class);
                 if (c != null) I = c;
                 if (I.binds == null) I.binds = new HashMap<>();
+                if (I.hudPos == null) I.hudPos = new HashMap<>();
             }
         } catch (Exception e) {
             System.err.println("[NV] Не удалось прочитать конфиг: " + e);

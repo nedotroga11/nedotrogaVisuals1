@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
@@ -31,6 +32,8 @@ public class NedotrogaClient implements ClientModInitializer {
                 new KeyBinding("key.nedotroga_nv.menu", GLFW.GLFW_KEY_RIGHT_SHIFT, category));
 
         HudElementRegistry.addLast(Identifier.of("nedotroga_nv", "hud"), Hud::render);
+
+        WorldRenderEvents.END_EXTRACTION.register(context -> Render.frame());
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
             if (player == MinecraftClient.getInstance().player) Effects.attacked(entity);

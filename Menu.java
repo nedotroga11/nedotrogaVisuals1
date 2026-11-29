@@ -8,154 +8,204 @@ import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.IntConsumer;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/** Меню в консольном стиле: ряд плиток сверху, настройки снизу. */
+/** Тёмное меню: разделы слева, карточки модулей справа. */
 public class Menu extends Screen {
     public static final String[] WEATHER = {"как на сервере", "ясно", "дождь", "гроза", "снег"};
     private static final String[] COLOR_NAMES = {"синий", "розовый", "зелёный", "золотой", "фиолетовый", "белый"};
-    private static final int ROW = 18;
+    private static final int W = 360, H = 220, SIDE = 92, ROW = 26;
+    private static final int BG = 0xF0111117, SIDEBAR = 0xF016161F, CARD = 0xFF1C1C27, HOVER = 0xFF262636,
+            ACCENT = 0xFF8B6CFF, WHITE = 0xFFFFFFFF, GRAY = 0xFF8C8CA0;
+    private static int tab;
 
-    private record Option(String name, Supplier<String> value, IntConsumer change) {}
-    private record Tab(String icon, String name, List<Option> options) {}
+    private enum Kind { SWITCH, SLIDER, CHOICE }
+
+    private static final class Option {
+        Kind kind;
+        String name;
+        Supplier<Boolean> on;
+        Supplier<Integer> get;
+        Consumer<Integer> set;
+        Supplier<String> label;
+        Runnable click;
+        int min, max;
+    }
+
+    private record Tab(String name, List<Option> options) {}
 
     private final List<Tab> tabs = new ArrayList<>();
-    private int tab, row, scroll;
-    private float slide;
+    private Option dragged;
+    private int scroll;
 
     public Menu() {
         super(Text.literal("Nedotroga Visuals-NV"));
         Config c = Config.I;
-        tabs.add(new Tab("◈", "HUD", List.of(
-                toggle("HUD на экране", "hud", () -> c.hud),
-                toggle("Авто-бег", "sprint", () -> c.sprint),
-                new Option("Предупреждать о поломке", () -> onOff(c.durabilityWarn), d -> c.durabilityWarn = !c.durabilityWarn),
-                new Option("GPS на точку смерти", () -> onOff(c.deathPoint), d -> c.deathPoint = !c.deathPoint))));
-        tabs.add(new Tab("✦", "Эффекты", List.of(
-                toggle("KillEffect «Шахед»", "killeffect", () -> c.killEffect),
-                toggle("Зелёный хитбокс", "hitbox", () -> c.hitbox))));
-        tabs.add(new Tab("☂", "Погода", List.of(
-                new Option("Погода", () -> WEATHER[Math.floorMod(c.weather, 5)], d -> c.weather = Math.floorMod(c.weather + d, 5)))));
-        tabs.add(new Tab("♛", "Косметика", List.of(
-                toggle("Шляпа", "hat", () -> c.hat),
-                toggle("Плащ", "cape", () -> c.cape),
-                toggle("Аура оружия", "aura", () -> c.aura),
-                toggle("След при беге", "trail", () -> c.trail),
-                new Option("Цвет", () -> COLOR_NAMES[Math.floorMod(c.cosmeticColor, 6)],
-                        d -> c.cosmeticColor = Math.floorMod(c.cosmeticColor + d, 6)))));
-        tabs.add(new Tab("⚔", "Руки", List.of(
-                slider("Смещение X", () -> c.handX, v -> c.handX = v, 5, -100, 100),
-                slider("Смещение Y", () -> c.handY, v -> c.handY = v, 5, -100, 100),
-                slider("Смещение Z", () -> c.handZ, v -> c.handZ = v, 5, -100, 100),
-                slider("Размер %", () -> c.handScale, v -> c.handScale = v, 10, 30, 200),
-                slider("Поворот X", () -> c.handRotX, v -> c.handRotX = v, 5, -180, 180),
-                slider("Поворот Y", () -> c.handRotY, v -> c.handRotY = v, 5, -180, 180),
-                slider("Поворот Z", () -> c.handRotZ, v -> c.handRotZ = v, 5, -180, 180),
-                slider("Скорость анимации %", () -> c.swingSpeed, v -> c.swingSpeed = v, 10, 30, 300),
-                new Option("Сбросить", () -> "нажми", d -> {
+        tabs.add(new Tab("HUD", List.of(
+                module("HUD на экране", "hud", () -> c.hud),
+                module("Авто-бег", "sprint", () -> c.sprint),
+                toggle("Предупреждать о поломке", () -> c.durabilityWarn, () -> c.durabilityWarn = !c.durabilityWarn),
+                toggle("GPS на точку смерти", () -> c.deathPoint, () -> c.deathPoint = !c.deathPoint),
+                choice("Позиции HUD", () -> "сбросить", () -> c.hudPos.clear()))));
+        tabs.add(new Tab("Эффекты", List.of(
+                module("KillEffect «Шахед»", "killeffect", () -> c.killEffect),
+                module("Хитбоксы", "hitbox", () -> c.hitbox),
+                module("Кольцо на цели", "targetring", () -> c.targetRing),
+                module("Круги при прыжке", "jumpcircle", () -> c.jumpCircle))));
+        tabs.add(new Tab("Косметика", List.of(
+                module("Шляпа", "hat", () -> c.hat),
+                module("Плащ", "cape", () -> c.cape),
+                module("Аура оружия", "aura", () -> c.aura),
+                module("След", "trail", () -> c.trail),
+                choice("Цвет", () -> COLOR_NAMES[Math.floorMod(c.cosmeticColor, 6)],
+                        () -> c.cosmeticColor = Math.floorMod(c.cosmeticColor + 1, 6)))));
+        tabs.add(new Tab("Руки", List.of(
+                slider("Смещение X", () -> c.handX, v -> c.handX = v, -100, 100),
+                slider("Смещение Y", () -> c.handY, v -> c.handY = v, -100, 100),
+                slider("Смещение Z", () -> c.handZ, v -> c.handZ = v, -100, 100),
+                slider("Размер %", () -> c.handScale, v -> c.handScale = v, 30, 200),
+                slider("Поворот X", () -> c.handRotX, v -> c.handRotX = v, -180, 180),
+                slider("Поворот Y", () -> c.handRotY, v -> c.handRotY = v, -180, 180),
+                slider("Поворот Z", () -> c.handRotZ, v -> c.handRotZ = v, -180, 180),
+                slider("Скорость взмаха %", () -> c.swingSpeed, v -> c.swingSpeed = v, 30, 300),
+                choice("Всё о руках", () -> "сбросить", () -> {
                     c.handX = c.handY = c.handZ = c.handRotX = c.handRotY = c.handRotZ = 0;
                     c.handScale = c.swingSpeed = 100;
                 }))));
-        tabs.add(new Tab("⚡", "FPS", List.of(
-                new Option("Слабый ПК", () -> "применить", d -> Optimizer.apply(false)),
-                new Option("Очень слабый ПК", () -> "применить", d -> Optimizer.apply(true)))));
+        tabs.add(new Tab("Мир", List.of(
+                choice("Погода", () -> WEATHER[Math.floorMod(c.weather, 5)], () -> c.weather = Math.floorMod(c.weather + 1, 5)),
+                choice("Слабый ПК", () -> "применить", () -> Optimizer.apply(false)),
+                choice("Очень слабый ПК", () -> "применить", () -> Optimizer.apply(true)))));
     }
 
-    private static String onOff(boolean b) {
-        return b ? "● вкл" : "○ выкл";
+    private static Option module(String name, String id, Supplier<Boolean> on) {
+        return toggle(name, on, () -> Modules.toggle(id));
     }
 
-    private static Option toggle(String name, String module, Supplier<Boolean> state) {
-        return new Option(name, () -> onOff(state.get()), d -> Modules.toggle(module));
+    private static Option toggle(String name, Supplier<Boolean> on, Runnable click) {
+        Option o = new Option();
+        o.kind = Kind.SWITCH;
+        o.name = name;
+        o.on = on;
+        o.click = click;
+        return o;
     }
 
-    private static Option slider(String name, Supplier<Integer> get, IntConsumer set, int step, int min, int max) {
-        return new Option(name, () -> "‹ " + get.get() + " ›",
-                d -> set.accept(MathHelper.clamp(get.get() + d * step, min, max)));
+    private static Option choice(String name, Supplier<String> label, Runnable click) {
+        Option o = new Option();
+        o.kind = Kind.CHOICE;
+        o.name = name;
+        o.label = label;
+        o.click = click;
+        return o;
     }
 
-    // раскладка
-    private int cardX(int i) { return width / 2 - tabs.size() * 27 + i * 54; }
-    private int listX() { return width / 2 - 130; }
-    private int listY() { return 98; }
-    private int visibleRows() { return Math.max(1, (height - listY() - 22) / ROW); }
+    private static Option slider(String name, Supplier<Integer> get, Consumer<Integer> set, int min, int max) {
+        Option o = new Option();
+        o.kind = Kind.SLIDER;
+        o.name = name;
+        o.get = get;
+        o.set = set;
+        o.min = min;
+        o.max = max;
+        return o;
+    }
+
+    private int left() { return (width - W) / 2; }
+    private int top() { return (height - H) / 2; }
+    private int listX() { return left() + SIDE + 10; }
+    private int listY() { return top() + 34; }
+    private int visible() { return (H - 42) / ROW; }
+    private int rowWidth() { return W - SIDE - 20; }
+
+    private static void round(DrawContext g, int x, int y, int w, int h, int color) {
+        g.fill(x + 2, y, x + w - 2, y + h, color);
+        g.fill(x, y + 2, x + 2, y + h - 2, color);
+        g.fill(x + w - 2, y + 2, x + w, y + h - 2, color);
+    }
 
     @Override
     public void renderBackground(DrawContext g, int mouseX, int mouseY, float delta) {
-        // в мире фон полупрозрачный, чтобы видеть изменения
-        g.fillGradient(0, 0, width, height, 0xC0050A24, 0xE0102A6B);
-        long t = System.currentTimeMillis() / 40;
-        for (int i = 0; i < 45; i++) {
-            int x = (int) ((i * 97 + t / (1 + i % 3)) % Math.max(1, width));
-            int y = height - (int) ((i * 53 + t / (2 + i % 4)) % Math.max(1, height));
-            g.fill(x, y, x + 1 + i % 2, y + 1 + i % 2, 0x60BFD8FF);
-        }
+        g.fill(0, 0, width, height, 0x70000000);
     }
 
     @Override
     public void render(DrawContext g, int mouseX, int mouseY, float delta) {
-        g.drawTextWithShadow(textRenderer, "NEDOTROGA VISUALS-NV", 14, 10, 0xFFFFFFFF);
-        String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
-        g.drawTextWithShadow(textRenderer, time, width - 14 - textRenderer.getWidth(time), 10, 0xFFFFFFFF);
-
-        slide += (tab - slide) * Math.min(1f, delta * 0.5f);
-        int glow = width / 2 - tabs.size() * 27 + Math.round(slide * 54);
-        g.fill(glow - 1, 27, glow + 51, 79, 0xFFFFFFFF);
+        int x = left(), y = top();
+        round(g, x, y, W, H, BG);
+        round(g, x, y, SIDE, H, SIDEBAR);
+        g.drawTextWithShadow(textRenderer, "NEDOTROGA", x + 10, y + 10, ACCENT);
+        g.drawTextWithShadow(textRenderer, "Visuals-NV", x + 10, y + 21, GRAY);
         for (int i = 0; i < tabs.size(); i++) {
-            int x = cardX(i);
-            g.fillGradient(x + 1, 29, x + 49, 77, i == tab ? 0xFF3D8BFF : 0xFF24304F, 0xFF121A33);
-            g.drawCenteredTextWithShadow(textRenderer, tabs.get(i).icon(), x + 25, 40, 0xFFFFFFFF);
-            g.drawCenteredTextWithShadow(textRenderer, tabs.get(i).name(), x + 25, 62, 0xFFDCE6FF);
+            int ty = y + 42 + i * 22;
+            if (i == tab) {
+                round(g, x + 6, ty, SIDE - 12, 18, HOVER);
+                g.fill(x + 6, ty + 3, x + 8, ty + 15, ACCENT);
+            }
+            g.drawTextWithShadow(textRenderer, tabs.get(i).name(), x + 14, ty + 5, i == tab ? WHITE : GRAY);
         }
+        g.drawTextWithShadow(textRenderer, tabs.get(tab).name(), listX(), y + 14, WHITE);
 
         List<Option> options = tabs.get(tab).options();
-        for (int i = scroll; i < Math.min(options.size(), scroll + visibleRows()); i++) {
-            int y = listY() + (i - scroll) * ROW;
-            g.fill(listX(), y, listX() + 260, y + ROW - 2, i == row ? 0xD02F5FBF : 0x90101830);
-            g.drawTextWithShadow(textRenderer, options.get(i).name(), listX() + 8, y + 4, 0xFFFFFFFF);
-            String value = options.get(i).value().get();
-            g.drawTextWithShadow(textRenderer, value, listX() + 252 - textRenderer.getWidth(value), y + 4, 0xFFBFD8FF);
+        for (int i = scroll; i < Math.min(options.size(), scroll + visible()); i++) {
+            Option o = options.get(i);
+            int rx = listX(), ry = listY() + (i - scroll) * ROW, rw = rowWidth();
+            boolean over = mouseX >= rx && mouseX < rx + rw && mouseY >= ry && mouseY < ry + ROW - 3;
+            round(g, rx, ry, rw, ROW - 3, over ? HOVER : CARD);
+            g.drawTextWithShadow(textRenderer, o.name, rx + 8, ry + 8, WHITE);
+            if (o.kind == Kind.SWITCH) {
+                boolean on = o.on.get();
+                round(g, rx + rw - 32, ry + 6, 24, 11, on ? ACCENT : 0xFF3A3A4C);
+                round(g, rx + rw - (on ? 18 : 31), ry + 7, 9, 9, WHITE);
+            } else if (o.kind == Kind.SLIDER) {
+                int bx = rx + rw - 110, bw = 74;
+                int fill = bw * (o.get.get() - o.min) / (o.max - o.min);
+                g.fill(bx, ry + 10, bx + bw, ry + 13, 0xFF3A3A4C);
+                g.fill(bx, ry + 10, bx + fill, ry + 13, ACCENT);
+                round(g, bx + fill - 3, ry + 7, 6, 9, WHITE);
+                String value = String.valueOf(o.get.get());
+                g.drawTextWithShadow(textRenderer, value, rx + rw - 8 - textRenderer.getWidth(value), ry + 8, GRAY);
+            } else {
+                String value = o.label.get();
+                g.drawTextWithShadow(textRenderer, value, rx + rw - 8 - textRenderer.getWidth(value), ry + 8, ACCENT);
+            }
         }
-        g.drawCenteredTextWithShadow(textRenderer, "←→ раздел  ↑↓ пункт  Enter/+ и - изменить  ЛКМ/ПКМ мышью  Esc выход",
-                width / 2, height - 14, 0xFF9FB0D8);
+        if (options.size() > visible()) {
+            g.drawTextWithShadow(textRenderer, "колесо ↕", x + W - 56, y + 14, GRAY);
+        }
     }
 
-    private void select(int newTab) {
-        tab = Math.floorMod(newTab, tabs.size());
-        row = 0;
-        scroll = 0;
-    }
-
-    private void moveRow(int d) {
-        row = Math.floorMod(row + d, tabs.get(tab).options().size());
-        if (row < scroll) scroll = row;
-        if (row >= scroll + visibleRows()) scroll = row - visibleRows() + 1;
-    }
-
-    private void change(int d) {
-        tabs.get(tab).options().get(row).change().accept(d);
-        Config.save();
+    private void slide(Option o, double mouseX) {
+        double k = MathHelper.clamp((mouseX - (listX() + rowWidth() - 110)) / 74.0, 0, 1);
+        o.set.accept(o.min + (int) Math.round(k * (o.max - o.min)));
     }
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
-        double x = click.x(), y = click.y();
+        double mx = click.x(), my = click.y();
         for (int i = 0; i < tabs.size(); i++) {
-            if (x >= cardX(i) && x < cardX(i) + 50 && y >= 28 && y < 78) {
-                select(i);
+            int ty = top() + 42 + i * 22;
+            if (mx >= left() && mx < left() + SIDE && my >= ty && my < ty + 18) {
+                tab = i;
+                scroll = 0;
                 return true;
             }
         }
-        if (x >= listX() && x < listX() + 260 && y >= listY()) {
-            int i = scroll + (int) ((y - listY()) / ROW);
-            if (i < tabs.get(tab).options().size() && i < scroll + visibleRows()) {
-                row = i;
-                change(click.button() == 1 ? -1 : 1);
+        if (mx >= listX() && mx < listX() + rowWidth() && my >= listY()) {
+            int i = scroll + (int) ((my - listY()) / ROW);
+            List<Option> options = tabs.get(tab).options();
+            if (i < options.size() && i < scroll + visible()) {
+                Option o = options.get(i);
+                if (o.kind == Kind.SLIDER) {
+                    dragged = o;
+                    slide(o, mx);
+                } else {
+                    o.click.run();
+                }
+                Config.save();
                 return true;
             }
         }
@@ -163,25 +213,35 @@ public class Menu extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(Click click, double offsetX, double offsetY) {
+        if (dragged == null) return super.mouseDragged(click, offsetX, offsetY);
+        slide(dragged, click.x());
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(Click click) {
+        if (dragged != null) {
+            dragged = null;
+            Config.save();
+        }
+        return super.mouseReleased(click);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        if (vertical != 0) moveRow(vertical > 0 ? -1 : 1);
+        int max = Math.max(0, tabs.get(tab).options().size() - visible());
+        scroll = MathHelper.clamp(scroll - (int) Math.signum(vertical), 0, max);
         return true;
     }
 
     @Override
     public boolean keyPressed(KeyInput input) {
-        switch (input.getKeycode()) {
-            case GLFW.GLFW_KEY_LEFT -> select(tab - 1);
-            case GLFW.GLFW_KEY_RIGHT -> select(tab + 1);
-            case GLFW.GLFW_KEY_UP -> moveRow(-1);
-            case GLFW.GLFW_KEY_DOWN -> moveRow(1);
-            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_EQUAL, GLFW.GLFW_KEY_KP_ADD -> change(1);
-            case GLFW.GLFW_KEY_MINUS, GLFW.GLFW_KEY_KP_SUBTRACT -> change(-1);
-            default -> {
-                return super.keyPressed(input);
-            }
+        if (input.getKeycode() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
+            close();
+            return true;
         }
-        return true;
+        return super.keyPressed(input);
     }
 
     @Override
