@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "ru.nedotroga.nv.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["HeldItemRendererMixin", "LivingEntityMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

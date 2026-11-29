@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "nedotroga_nv",
+  "version": "${version}",
+  "name": "Nedotroga Visuals-NV",
+  "description": "Клиентские визуалы: меню, HUD, эффекты, косметика",
+  "environment": "client",
+  "entrypoints": { "client": ["ru.nedotroga.nv.NedotrogaClient"] },
+  "mixins": ["nedotroga_nv.mixins.json"],
+  "depends": { "fabricloader": ">=0.18.0", "minecraft": "1.21.11", "java": ">=21", "fabric-api": "*" }
+}

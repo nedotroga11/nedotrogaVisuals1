@@ -1,0 +1,92 @@
+package ru.nedotroga.nv;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.text.Text;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.Identifier;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+public class NedotrogaClient implements ClientModInitializer {
+    private static KeyBinding menuKey;
+    private final Set<Integer> held = new HashSet<>();
+    private boolean wasDead, sprintForced, durabilityWarned;
+
+    @Override
+    public void onInitializeClient() {
+        Config.load();
+        KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("nedotroga_nv", "main"));
+        menuKey = KeyBindingHelper.registerKeyBinding(
+                new KeyBinding("key.nedotroga_nv.menu", GLFW.GLFW_KEY_RIGHT_SHIFT, category));
+
+        HudElementRegistry.addLast(Identifier.of("nedotroga_nv", "hud"), Hud::render);
+
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+            if (player == MinecraftClient.getInstance().player) Effects.attacked(entity);
+            return ActionResult.PASS;
+        });
+
+        ClientSendMessageEvents.ALLOW_CHAT.register(message -> !Commands.handle(message));
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+    }
+
+    public static void say(String message) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.player != null) mc.player.sendMessage(Text.literal("§b[NV]§r " + message), false);
+    }
+
+    private void tick(MinecraftClient mc) {
+        while (menuKey.wasPressed()) {
+            if (mc.currentScreen == null) mc.setScreen(new Menu());
+        }
+        if (mc.player == null || mc.world == null) return;
+        Config c = Config.I;
+
+        for (Map.Entry<String, Integer> bind : c.binds.entrySet()) {
+            int code = bind.getValue();
+            boolean down = InputUtil.isKeyPressed(mc.getWindow(), code);
+            if (down && held.add(code) && mc.currentScreen == null) {
+                // одна клавиша может переключать несколько модулей
+                c.binds.forEach((name, k) -> { if (k == code) say(Modules.toggle(name)); });
+                break;
+            }
+            if (!down) held.remove(code);
+        }
+
+        if (c.sprint) {
+            mc.options.sprintKey.setPressed(true);
+            sprintForced = true;
+        } else if (sprintForced) {
+            mc.options.sprintKey.setPressed(false);
+            sprintForced = false;
+        }
+
+        boolean dead = mc.player.isDead();
+        if (dead && !wasDead && c.deathPoint) {
+            c.gpsOn = true;
+            c.gpsX = (int) Math.floor(mc.player.getX());
+            c.gpsZ = (int) Math.floor(mc.player.getZ());
+            Config.save();
+            say("Точка смерти: " + c.gpsX + " " + c.gpsZ + " (убрать: .gps off)");
+        }
+        wasDead = dead;
+
+        var item = mc.player.getMainHandStack();
+        boolean low = item.isDamageable() && item.getMaxDamage() - item.getDamage() < item.getMaxDamage() / 10;
+        if (c.durabilityWarn && low && !durabilityWarned) say("§cОружие/инструмент скоро сломается!");
+        durabilityWarned = low;
+
+        Effects.tick(mc);
+    }
+}
