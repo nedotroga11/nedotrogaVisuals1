@@ -9,6 +9,16 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
+      - name: layout
+        run: |
+          J=src/main/java/ru/nedotroga/nv
+          R=src/main/resources
+          mkdir -p gradle/wrapper $J/mixin $R/assets/nedotroga_nv/lang
+          mv gradle-wrapper.jar gradle-wrapper.properties gradle/wrapper/
+          mv *Mixin.java $J/mixin/
+          mv *.java $J/
+          mv fabric.mod.json nedotroga_nv.mixins.json $R/
+          mv en_us.json ru_ru.json $R/assets/nedotroga_nv/lang/
       - name: build
         run: chmod +x ./gradlew && ./gradlew build
       - uses: actions/upload-artifact@v7
