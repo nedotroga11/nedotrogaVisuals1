@@ -32,6 +32,9 @@ public class Config {
     public java.util.List<String> friends = new java.util.ArrayList<>();
     public int time = 0, ambient = 0, hitSound = 0;
     public boolean projectileTrail = false, keystrokes = false, ghostTarget = true;
+    public int killStyle = 0, hitVolume = 60, hitPitch = 100;
+    public boolean damageNumbers = true, stats = false, compass = false;
+    public Map<String, Float> hudScale = new HashMap<>();
     public int capePattern = 0, hitAura = 4, hudColor = 4, gpsColor = 2;
     public int hatRadius = 62, hatHeight = 32, hatAlpha = 150, hatSides = 48;
     public int aspect = 0, aspectCustom = 160, zoom = 4, blurStrength = 50;
@@ -55,6 +58,7 @@ public class Config {
                 if (I.friends == null) I.friends = new java.util.ArrayList<>();
                 if (I.hudHidden == null) I.hudHidden = new HashMap<>();
                 if (I.hudColors == null) I.hudColors = new HashMap<>();
+                if (I.hudScale == null) I.hudScale = new HashMap<>();
             }
         } catch (Exception e) {
             System.err.println("[NV] Не удалось прочитать конфиг: " + e);

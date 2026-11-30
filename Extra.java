@@ -1,7 +1,10 @@
 package ru.nedotroga.nv;
 
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.sound.SoundInstance;
 import net.minecraft.sound.SoundCategory;
 import org.lwjgl.glfw.GLFW;
@@ -21,6 +24,11 @@ public final class Extra {
     private Extra() {}
 
     public static void register() {
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof ChatScreen) {
+                ScreenMouseEvents.allowMouseScroll(screen).register((s, mx, my, horizontal, vertical) -> !Hud.scroll(mx, my, vertical));
+            }
+        });
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
             if (!overlay) chatTime = System.currentTimeMillis();
         });

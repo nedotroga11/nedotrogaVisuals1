@@ -17,20 +17,38 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** HUD. Открой чат (T) и перетаскивай элементы мышью. Вид настраивается в меню. */
 public final class Hud {
-    public static final String[] IDS = {"main", "coords", "armor", "cps", "target", "effects", "combo", "gps", "hotkeys", "social", "inventory", "keys"};
-    public static final String[] NAMES = {"Название", "Координаты", "Броня", "CPS", "Цель", "Эффекты", "Серия ударов", "GPS", "Горячие клавиши", "Игроки рядом", "Инвентарь", "Клавиши WASD"};
+    public static final String[] IDS = {"main", "coords", "armor", "cps", "target", "effects", "combo", "gps", "hotkeys", "social", "inventory", "keys", "stats", "compass"};
+    public static final String[] NAMES = {"Название", "Координаты", "Броня", "CPS", "Цель", "Эффекты", "Серия ударов", "GPS", "Горячие клавиши", "Игроки рядом", "Инвентарь", "Клавиши WASD", "Статистика", "Компас"};
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final int WHITE = 0xFFFFFFFF;
     private static String dragging;
     private static int grabX, grabY;
     private static boolean wasDown, leftWas, rightWas, edit, down;
+    private static final Map<String, int[]> AREAS = new HashMap<>();
+    private static final long START = System.currentTimeMillis();
     private static final Deque<Long> LEFT = new ArrayDeque<>(), RIGHT = new ArrayDeque<>();
 
     private Hud() {}
+
+    /** Колесо мыши над элементом в чате меняет его размер. */
+    public static boolean scroll(double mx, double my, double amount) {
+        for (var area : AREAS.entrySet()) {
+            int[] a = area.getValue();
+            if (mx >= a[0] && mx < a[0] + a[2] && my >= a[1] && my < a[1] + a[3]) {
+                float now = Config.I.hudScale.getOrDefault(area.getKey(), 1f);
+                Config.I.hudScale.put(area.getKey(), MathHelper.clamp(now + (float) Math.signum(amount) * 0.1f, 0.5f, 2.5f));
+                Config.save();
+                return true;
+            }
+        }
+        return false;
+    }
 
     private static void countClicks(MinecraftClient mc) {
         long now = System.currentTimeMillis(), handle = mc.getWindow().getHandle();
@@ -68,6 +86,7 @@ public final class Hud {
             dragging = null;
             Config.save();
         }
+        AREAS.clear();
         int midX = g.getScaledWindowWidth() / 2, midY = g.getScaledWindowHeight() / 2;
 
         if (Config.I.hud) {
@@ -98,7 +117,24 @@ public final class Hud {
         if (Config.I.inventory) inventory(g, mc, 6, height - 80);
         if (Config.I.island) island(g, mc);
         if (Config.I.keystrokes) keys(g, mc, 6, height - 150);
+        if (Config.I.stats) {
+            long seconds = (System.currentTimeMillis() - START) / 1000;
+            list(g, mc, "stats", 6, 170, "Статистика", List.of("Убийства: " + Effects.kills, "Смерти: " + Effects.deaths,
+                    String.format("В игре: %d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)));
+        }
+        if (Config.I.compass) text(g, mc, "compass", midX - 70, 62, compass(p.getYaw()));
         wasDown = down;
+    }
+
+    private static String compass(float yaw) {
+        String[] marks = {"Ю", "·", "ЮЗ", "·", "З", "·", "СЗ", "·", "С", "·", "СВ", "·", "В", "·", "ЮВ", "·"};
+        int middle = Math.floorMod(Math.round(yaw / 22.5f), 16);
+        StringBuilder line = new StringBuilder();
+        for (int i = -3; i <= 3; i++) {
+            String mark = marks[Math.floorMod(middle + i, 16)];
+            line.append(i == 0 ? "[" + mark + "]" : mark).append("  ");
+        }
+        return line.toString().trim();
     }
 
     private static void list(DrawContext g, MinecraftClient mc, String id, int defX, int defY, String title, List<String> lines) {
@@ -112,6 +148,7 @@ public final class Hud {
         for (int i = 0; i < lines.size(); i++) {
             g.drawTextWithShadow(mc.textRenderer, lines.get(i), pos[0] + 7, pos[1] + 15 + i * 11, WHITE);
         }
+        g.getMatrices().popMatrix();
     }
 
     private static void inventory(DrawContext g, MinecraftClient mc, int defX, int defY) {
@@ -132,6 +169,7 @@ public final class Hud {
             }
         }
         g.drawTextWithShadow(mc.textRenderer, "Свободно: " + free + "/27", pos[0] + 7, pos[1] + 3, accent("inventory"));
+        g.getMatrices().popMatrix();
     }
 
     /** Нажатые клавиши движения и прыжка. */
@@ -144,6 +182,7 @@ public final class Hud {
         key(g, mc, "S", pos[0] + 21, pos[1] + 21, 20, o.backKey.isPressed());
         key(g, mc, "D", pos[0] + 42, pos[1] + 21, 20, o.rightKey.isPressed());
         key(g, mc, "ПРОБЕЛ", pos[0], pos[1] + 42, 62, o.jumpKey.isPressed());
+        g.getMatrices().popMatrix();
     }
 
     private static void key(DrawContext g, MinecraftClient mc, String name, int x, int y, int w, boolean pressed) {
@@ -185,6 +224,7 @@ public final class Hud {
         int[] pos = place(g, mc, id, defX, defY, w, 16);
         box(g, pos[0], pos[1], w, 16, accent(id));
         g.drawTextWithShadow(mc.textRenderer, value, pos[0] + 7, pos[1] + 4, accent(id));
+        g.getMatrices().popMatrix();
     }
 
     private static void armor(DrawContext g, MinecraftClient mc) {
@@ -204,6 +244,7 @@ public final class Hud {
             }
             y += 18;
         }
+        g.getMatrices().popMatrix();
     }
 
     /** Список эффектов с таймерами. */
@@ -229,6 +270,7 @@ public final class Hud {
         for (int i = 0; i < lines.size(); i++) {
             g.drawTextWithShadow(mc.textRenderer, lines.get(i), pos[0] + 7, pos[1] + 4 + i * 11, accent("effects"));
         }
+        g.getMatrices().popMatrix();
     }
 
     private static void target(DrawContext g, MinecraftClient mc, int defX, int defY) {
@@ -243,6 +285,7 @@ public final class Hud {
                 pos[0] + 7, pos[1] + 6, WHITE);
         g.fill(pos[0] + 7, pos[1] + 19, pos[0] + w - 6, pos[1] + 22, 0x80000000);
         g.fill(pos[0] + 7, pos[1] + 19, pos[0] + 7 + (int) ((w - 13) * part), pos[1] + 22, accent("target"));
+        g.getMatrices().popMatrix();
     }
 
     /** Возвращает позицию элемента и двигает его, пока открыт чат. */
@@ -250,7 +293,8 @@ public final class Hud {
         int[] pos = Config.I.hudPos.getOrDefault(id, new int[]{defX, defY});
         if (edit) {
             int mx = (int) mc.mouse.getScaledX(mc.getWindow()), my = (int) mc.mouse.getScaledY(mc.getWindow());
-            boolean over = mx >= pos[0] && mx < pos[0] + w && my >= pos[1] && my < pos[1] + h;
+            float size = Config.I.hudScale.getOrDefault(id, 1f);
+            boolean over = mx >= pos[0] && mx < pos[0] + w * size && my >= pos[1] && my < pos[1] + h * size;
             if (down && !wasDown && over && dragging == null) {
                 dragging = id;
                 grabX = mx - pos[0];
@@ -261,8 +305,16 @@ public final class Hud {
                 Config.I.hudPos.put(id, pos);
             }
         }
-        int x = MathHelper.clamp(pos[0], 0, Math.max(0, g.getScaledWindowWidth() - w));
-        int y = MathHelper.clamp(pos[1], 0, Math.max(0, g.getScaledWindowHeight() - h));
+        float s = Config.I.hudScale.getOrDefault(id, 1f);
+        int sw = Math.round(w * s), sh = Math.round(h * s);
+        int x = MathHelper.clamp(pos[0], 0, Math.max(0, g.getScaledWindowWidth() - sw));
+        int y = MathHelper.clamp(pos[1], 0, Math.max(0, g.getScaledWindowHeight() - sh));
+        AREAS.put(id, new int[]{x, y, sw, sh});
+        // всё, что нарисуют после этого, масштабируется; вызывающий метод делает popMatrix
+        g.getMatrices().pushMatrix();
+        g.getMatrices().translate(x, y);
+        g.getMatrices().scale(s, s);
+        g.getMatrices().translate(-x, -y);
         if (edit) g.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0x60FFFFFF);
         return new int[]{x, y};
     }

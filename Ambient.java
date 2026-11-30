@@ -15,7 +15,8 @@ import java.util.Random;
 public final class Ambient {
     public static final String[] PARTICLES = {"выкл", "светлячки", "сакура", "звёздная пыль", "души"};
     public static final String[] TIMES = {"как на сервере", "день", "закат", "ночь", "рассвет"};
-    public static final String[] SOUNDS = {"выкл", "звон", "стрела", "колокольчик"};
+    public static final String[] SOUNDS = {"выкл", "звон", "стрела", "колокольчик", "хай-хэт", "плинг", "перезвон", "8-бит",
+            "ксилофон", "аметист", "наковальня", "хлопок", "стекло", "крит"};
     private static final long[] DAY_TIME = {0, 6000, 12500, 18000, 23000};
     private static final Random RANDOM = new Random();
 
@@ -54,10 +55,21 @@ public final class Ambient {
             case 1 -> SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP;
             case 2 -> SoundEvents.ENTITY_ARROW_HIT_PLAYER;
             case 3 -> SoundEvents.BLOCK_NOTE_BLOCK_BELL.value();
+            case 4 -> SoundEvents.BLOCK_NOTE_BLOCK_HAT.value();
+            case 5 -> SoundEvents.BLOCK_NOTE_BLOCK_PLING.value();
+            case 6 -> SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value();
+            case 7 -> SoundEvents.BLOCK_NOTE_BLOCK_BIT.value();
+            case 8 -> SoundEvents.BLOCK_NOTE_BLOCK_XYLOPHONE.value();
+            case 9 -> SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME;
+            case 10 -> SoundEvents.BLOCK_ANVIL_LAND;
+            case 11 -> SoundEvents.ENTITY_ITEM_PICKUP;
+            case 12 -> SoundEvents.BLOCK_GLASS_BREAK;
+            case 13 -> SoundEvents.ENTITY_PLAYER_ATTACK_CRIT;
             default -> null;
         };
-        if (sound != null) {
-            mc.world.playSoundClient(mc.player.getX(), mc.player.getY(), mc.player.getZ(), sound, SoundCategory.PLAYERS, 0.6f, 1.2f, false);
+        if (sound != null && mc.player != null && mc.world != null) {
+            mc.world.playSoundClient(mc.player.getX(), mc.player.getY(), mc.player.getZ(), sound, SoundCategory.PLAYERS,
+                    Config.I.hitVolume / 100f, Config.I.hitPitch / 100f, false);
         }
     }
 }

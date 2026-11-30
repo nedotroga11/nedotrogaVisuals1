@@ -26,7 +26,7 @@ import java.util.function.Supplier;
 public class Menu extends Screen {
     public static final String[] WEATHER = {"как на сервере", "ясно", "дождь", "гроза", "снег"};
     private static final String[] PATTERNS = {"градиент", "полосы", "шахматы", "волны", "зигзаг", "звёзды", "логотип NV"};
-    private static final String[] AURAS = {"выкл", "кольца", "спираль", "звезда", "по очереди"};
+    private static final String[] AURAS = {"выкл", "кольца", "спираль", "звезда", "призрак", "комета", "молния", "сфера", "по очереди"};
     private static final String[] EARS = {"выкл", "кошачьи", "лисьи", "заячьи", "волчьи"};
     private static final String[] TAILS = {"выкл", "кошачий", "лисий", "волчий", "заячий"};
     private static final String[] SKIES = {"выкл", "туманность", "северное сияние", "галактика", "закат", "лава"};
@@ -64,8 +64,11 @@ public class Menu extends Screen {
                 toggle("Минималистичный HUD", () -> c.hudMinimal, () -> c.hudMinimal = !c.hudMinimal),
                 color("Общий цвет HUD", () -> c.hudColor, v -> c.hudColor = v),
                 color("Цвет GPS", () -> c.gpsColor, v -> c.gpsColor = v),
-                choice("Двигать элементы", () -> "открыть", () -> MinecraftClient.getInstance().setScreen(new ChatScreen("", false))),
-                choice("Позиции HUD", () -> "сбросить", () -> c.hudPos.clear()),
+                choice("Двигать и менять размер", () -> "открыть", () -> MinecraftClient.getInstance().setScreen(new ChatScreen("", false))),
+                choice("Позиции HUD", () -> "сбросить", () -> {
+                    c.hudPos.clear();
+                    c.hudScale.clear();
+                }),
                 module("Авто-бег", "sprint", () -> c.sprint),
                 toggle("Предупреждать о поломке", () -> c.durabilityWarn, () -> c.durabilityWarn = !c.durabilityWarn),
                 toggle("GPS на точку смерти", () -> c.deathPoint, () -> c.deathPoint = !c.deathPoint))));
@@ -86,14 +89,28 @@ public class Menu extends Screen {
         tabs.add(new Tab("Бой", List.of(
                 choice("Частицы при ударе", () -> Pvp.PARTICLES[Math.floorMod(c.hitParticle, 9)], () -> c.hitParticle = Math.floorMod(c.hitParticle + 1, 9)),
                 choice("Частицы при крите", () -> Pvp.PARTICLES[Math.floorMod(c.critParticle, 9)], () -> c.critParticle = Math.floorMod(c.critParticle + 1, 9)),
-                choice("Звук удара", () -> Ambient.SOUNDS[Math.floorMod(c.hitSound, 4)], () -> c.hitSound = Math.floorMod(c.hitSound + 1, 4)),
+                choice("Звук удара", () -> Ambient.SOUNDS[Math.floorMod(c.hitSound, Ambient.SOUNDS.length)], () -> {
+                    c.hitSound = Math.floorMod(c.hitSound + 1, Ambient.SOUNDS.length);
+                    Ambient.hitSound(MinecraftClient.getInstance()); // сразу послушать
+                }),
+                slider("Звук: громкость", () -> c.hitVolume, v -> c.hitVolume = v, 10, 100),
+                slider("Звук: высота", () -> c.hitPitch, v -> c.hitPitch = v, 50, 200),
                 toggle("Target ESP: призраки", () -> c.ghostTarget, () -> c.ghostTarget = !c.ghostTarget),
                 toggle("Следы снарядов", () -> c.projectileTrail, () -> c.projectileTrail = !c.projectileTrail),
                 module("Full Bright", "fullbright", () -> c.fullbright))));
         tabs.add(new Tab("Эффекты", List.of(
-                module("KillEffect «Шахед»", "killeffect", () -> c.killEffect),
+                module("Эффекты убийства", "killeffect", () -> c.killEffect),
                 module("Хитбоксы", "hitbox", () -> c.hitbox),
-                choice("Аура при ударе", () -> AURAS[Math.floorMod(c.hitAura, 5)], () -> c.hitAura = Math.floorMod(c.hitAura + 1, 5)),
+                choice("Аура при ударе", () -> AURAS[Math.floorMod(c.hitAura, 9)], () -> c.hitAura = Math.floorMod(c.hitAura + 1, 9)),
+                choice("Эффект убийства", () -> Effects.KILLS[Math.floorMod(c.killStyle, 6)], () -> c.killStyle = Math.floorMod(c.killStyle + 1, 6)),
+                choice("Проверить эффект убийства", () -> "показать", () -> {
+                    var player = MinecraftClient.getInstance().player;
+                    if (player != null) {
+                        Effects.killEffect(MinecraftClient.getInstance(), player.getEyePos().add(player.getRotationVec(1f).multiply(7)));
+                        close();
+                    }
+                }),
+                toggle("Цифры урона", () -> c.damageNumbers, () -> c.damageNumbers = !c.damageNumbers),
                 module("Кольцо на цели", "targetring", () -> c.targetRing),
                 module("Круги при прыжке", "jumpcircle", () -> c.jumpCircle))));
         tabs.add(new Tab("Косметика", List.of(
@@ -141,7 +158,9 @@ public class Menu extends Screen {
                 module("Hit Range: круг удара", "hitrange", () -> c.hitRange),
                 module("Анимации интерфейса", "animations", () -> c.animations),
                 choice("Небо", () -> SKIES[Math.floorMod(c.sky, 6)], () -> c.sky = Math.floorMod(c.sky + 1, 6)),
-                toggle("Клавиши WASD на экране", () -> c.keystrokes, () -> c.keystrokes = !c.keystrokes))));
+                toggle("Клавиши WASD на экране", () -> c.keystrokes, () -> c.keystrokes = !c.keystrokes),
+                toggle("Статистика сессии", () -> c.stats, () -> c.stats = !c.stats),
+                toggle("Компас", () -> c.compass, () -> c.compass = !c.compass))));
         tabs.add(new Tab("Мир", List.of(
                 choice("Время суток", () -> Ambient.TIMES[Math.floorMod(c.time, 5)], () -> c.time = Math.floorMod(c.time + 1, 5)),
                 choice("Частицы вокруг", () -> Ambient.PARTICLES[Math.floorMod(c.ambient, 5)], () -> c.ambient = Math.floorMod(c.ambient + 1, 5)),

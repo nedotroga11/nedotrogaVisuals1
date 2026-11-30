@@ -28,6 +28,11 @@ public final class Effects {
     static final List<Hit> HITS = new ArrayList<>();
     static final List<Vec3d> PATH = new ArrayList<>();
     static final List<Paw> PAWS = new ArrayList<>();
+    public static final String[] KILLS = {"шахед", "молния", "метеор", "чёрная дыра", "душа", "случайный"};
+    public static final int KILL = 40;
+    static final List<Kill> KILL_FX = new ArrayList<>();
+    static final List<Damage> DAMAGE = new ArrayList<>();
+    static int kills, deaths;
     static Entity lastTarget;
     static int age;
     static float flash;
@@ -78,6 +83,23 @@ public final class Effects {
         Paw(Vec3d center, Vec3d forward) { this.center = center; this.forward = forward; }
     }
 
+    static final class Kill {
+        final Vec3d center;
+        final int style;
+        final long seed = RANDOM.nextLong();
+        int t;
+        Kill(Vec3d center, int style) { this.center = center; this.style = style; }
+    }
+
+    /** Всплывающие цифры урона. */
+    static final class Damage {
+        final Entity entity;
+        float health;
+        String text;
+        int t, wait;
+        Damage(Entity entity, float health) { this.entity = entity; this.health = health; }
+    }
+
     private Effects() {}
 
     public static int color() {
@@ -93,9 +115,10 @@ public final class Effects {
         ATTACKED.put(e, 100); // следим 5 секунд после удара
         lastTarget = e;
         targetTime = 80;
-        // 0 выкл, 1 кольца, 2 спираль, 3 звезда, 4 по очереди
-        int choice = Math.floorMod(Config.I.hitAura, 5);
-        if (choice != 0 && HITS.size() < 12) HITS.add(new Hit(e, choice == 4 ? 1 + RANDOM.nextInt(3) : choice));
+        if (Config.I.damageNumbers && DAMAGE.size() < 8) DAMAGE.add(new Damage(e, ((LivingEntity) e).getHealth()));
+        // 0 выкл, 1..7 виды, 8 по очереди
+        int choice = Math.floorMod(Config.I.hitAura, 9);
+        if (choice != 0 && HITS.size() < 12) HITS.add(new Hit(e, choice == 8 ? 1 + RANDOM.nextInt(7) : choice));
     }
 
     public static void tick(MinecraftClient mc) {
@@ -105,6 +128,8 @@ public final class Effects {
             RINGS.clear();
             BLASTS.clear();
             HITS.clear();
+            KILL_FX.clear();
+            DAMAGE.clear();
             PATH.clear();
             PAWS.clear();
             lastTarget = null;
@@ -119,6 +144,8 @@ public final class Effects {
         BLASTS.removeIf(b -> ++b.t >= BLAST);
         kills(mc);
         drones(mc);
+        killEffects(mc);
+        damage();
         weather(mc);
         movement(mc);
     }
@@ -129,11 +156,9 @@ public final class Effects {
             var entry = it.next();
             Entity e = entry.getKey();
             if (e instanceof LivingEntity living && living.isDead()) {
+                kills++;
                 if (Config.I.killEffect) {
-                    Vec3d target = new Vec3d(e.getX(), e.getY() + e.getHeight() / 2, e.getZ());
-                    double a = RANDOM.nextDouble() * Math.PI * 2;
-                    DRONES.add(new Drone(target.add(Math.cos(a) * 20, 12, Math.sin(a) * 20), target));
-                    sound(mc, target, SoundEvents.ENTITY_FIREWORK_ROCKET_LAUNCH, 2f, 0.5f);
+                    killEffect(mc, new Vec3d(e.getX(), e.getY() + e.getHeight() / 2, e.getZ()));
                 }
                 it.remove();
             } else if (entry.getValue() <= 1 || e.isRemoved()) {
@@ -142,6 +167,58 @@ public final class Effects {
                 entry.setValue(entry.getValue() - 1);
             }
         }
+    }
+
+    public static void killEffect(MinecraftClient mc, Vec3d target) {
+        int style = Math.floorMod(Config.I.killStyle, KILLS.length);
+        if (style == 5) style = RANDOM.nextInt(5);
+        if (style == 0) {
+            double a = RANDOM.nextDouble() * Math.PI * 2;
+            DRONES.add(new Drone(target.add(Math.cos(a) * 20, 12, Math.sin(a) * 20), target));
+            sound(mc, target, SoundEvents.ENTITY_FIREWORK_ROCKET_LAUNCH, 2f, 0.5f);
+            return;
+        }
+        KILL_FX.add(new Kill(target, style));
+        if (style == 1) {
+            flash = 0.4f;
+            sound(mc, target, SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 3f, 1f);
+        } else if (style == 3) {
+            sound(mc, target, SoundEvents.BLOCK_PORTAL_TRIGGER, 0.5f, 1.8f);
+        } else if (style == 4) {
+            sound(mc, target, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 3f, 0.6f);
+        }
+    }
+
+    private static void killEffects(MinecraftClient mc) {
+        var it = KILL_FX.iterator();
+        while (it.hasNext()) {
+            Kill k = it.next();
+            k.t++;
+            if (k.style == 2 && k.t == 24) explode(mc, k.center); // метеор долетел
+            if (k.style == 3) { // чёрная дыра затягивает частицы
+                for (int i = 0; i < 6; i++) {
+                    Vec3d from = new Vec3d(RANDOM.nextGaussian(), RANDOM.nextGaussian() * 0.4, RANDOM.nextGaussian()).normalize().multiply(3);
+                    particle(mc, ParticleTypes.END_ROD, k.center.add(from), -from.x * 0.09, -from.y * 0.09, -from.z * 0.09);
+                }
+                if (k.t == KILL - 2) sound(mc, k.center, SoundEvents.ENTITY_GENERIC_EXPLODE.value(), 2f, 1.6f);
+            }
+            if (k.style == 4) {
+                particle(mc, ParticleTypes.SOUL, k.center.add(RANDOM.nextGaussian() * 0.4, k.t * 0.07, RANDOM.nextGaussian() * 0.4), 0, 0.05, 0);
+            }
+            if (k.t >= KILL) it.remove();
+        }
+    }
+
+    private static void damage() {
+        DAMAGE.removeIf(d -> {
+            if (d.text != null) return ++d.t > 20;
+            float now = ((LivingEntity) d.entity).getHealth();
+            if (now < d.health) {
+                d.text = String.format("-%.1f", d.health - now);
+                return false;
+            }
+            return ++d.wait > 15;
+        });
     }
 
     private static void drones(MinecraftClient mc) {

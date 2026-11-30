@@ -30,6 +30,12 @@ public final class Render {
         float f = mc.getRenderTickCounter().getTickProgress(false);
         try (var scope = mc.worldRenderer.startDrawingGizmos()) {
             for (Effects.Hit hit : Effects.HITS) hitAura(hit, f);
+            for (Effects.Kill kill : Effects.KILL_FX) killFx(kill, f);
+            for (Effects.Damage damage : Effects.DAMAGE) {
+                if (damage.text != null && damage.entity.isAlive()) {
+                    GizmoDrawing.entityLabel(damage.entity, damage.t / 5, damage.text, argb(255, 0xFF5050), 0.5f);
+                }
+            }
             for (Effects.Blast blast : Effects.BLASTS) blast(blast, f);
             Extra.frame(mc);
             if (Config.I.sky == 1 || Config.I.sky == 3) stars(mc, f);
@@ -329,6 +335,33 @@ public final class Render {
                             0.025, argb(alpha, mix(color, 0xFFFFFF, u)));
                 }
             }
+        } else if (hit.style == 4) { // призраки кружат и поднимаются
+            for (int ghost = 0; ghost < 3; ghost++) {
+                for (int i = 0; i < 12; i++) {
+                    double a = k * 8 + ghost * Math.PI * 2 / 3 - i * 0.16;
+                    double y = h * (0.15 + k * 0.8) - i * 0.03;
+                    GizmoDrawing.point(around(base.add(0, y, 0), a, r + 0.2),
+                            argb(Math.max(8, alpha - i * 18), mix(color, 0xFFFFFF, 0.5)), 12f - i * 0.8f);
+                }
+            }
+        } else if (hit.style == 5) { // комета проносится по дуге
+            for (int i = 0; i < 16; i++) {
+                double u = Math.max(0, k - i * 0.025);
+                Vec3d at = around(base.add(0, h * (1.4 - u * 1.2), 0), u * Math.PI * 3, r + 0.6 - u * 0.5);
+                GizmoDrawing.point(at, argb(Math.max(8, 255 - i * 15), mix(0xFFFFFF, color, i / 15.0)), 16f - i * 0.9f);
+            }
+        } else if (hit.style == 6) { // электрические разряды
+            java.util.Random random = new java.util.Random((long) hit.t * 31 + e.getId());
+            for (int n = 0; n < 5; n++) {
+                Vec3d last = around(base.add(0, random.nextDouble() * h, 0), random.nextDouble() * 6.28, r);
+                for (int i = 0; i < 4; i++) {
+                    Vec3d next = last.add(random.nextGaussian() * 0.22, random.nextGaussian() * 0.22, random.nextGaussian() * 0.22);
+                    GizmoDrawing.line(last, next, argb(alpha, mix(color, 0xFFFFFF, 0.6)), 3f);
+                    last = next;
+                }
+            }
+        } else if (hit.style == 7) { // расширяющаяся сфера
+            sphere(base.add(0, h / 2, 0), r + k * 1.1, argb(alpha / 3, color));
         } else { // звезда из лучей
             Vec3d center = base.add(0, h / 2, 0);
             for (int i = 0; i < 14; i++) {
@@ -337,6 +370,57 @@ public final class Render {
                 beam(center.add(dir.multiply(r + k)), center.add(dir.multiply(r + k * 1.8 + 0.35)),
                         0.03 * (1 - k) + 0.008, argb(alpha, mix(color, 0xFFFFFF, 0.4)));
             }
+        }
+    }
+
+    // ---------- другие эффекты убийства ----------
+
+    /** 1 молния, 2 метеор, 3 чёрная дыра, 4 душа. */
+    private static void killFx(Effects.Kill kill, float f) {
+        double t = kill.t + f, k = Math.min(1, t / Effects.KILL);
+        Vec3d c = kill.center;
+        if (kill.style == 1) {
+            if (t > 18) return;
+            java.util.Random random = new java.util.Random(kill.seed + kill.t / 3);
+            for (int bolt = 0; bolt < 3; bolt++) {
+                Vec3d last = c.add(random.nextGaussian() * 3, 16, random.nextGaussian() * 3);
+                for (int i = 1; i <= 10; i++) {
+                    Vec3d next = i == 10 ? c : last.lerp(c, 1.0 / (11 - i))
+                            .add(random.nextGaussian() * 0.5, 0, random.nextGaussian() * 0.5);
+                    beam(last, next, 0.09, argb(120, 0x7AB8FF));
+                    beam(last, next, 0.035, argb(255, 0xFFFFFF));
+                    last = next;
+                }
+            }
+            band(c, t * 0.18, t * 0.18 + 0.2, argb((int) (220 * (1 - t / 18)), 0xAFD8FF));
+        } else if (kill.style == 2) {
+            if (t >= 24) return;
+            Vec3d from = c.add(7, 16, 5);
+            Vec3d at = from.lerp(c, t / 24);
+            sphere(at, 0.55, argb(255, 0x4A2A1E));
+            sphere(at, 0.8, argb(110, 0xFF7A1E));
+            Vec3d back = from.subtract(c).normalize();
+            for (int i = 1; i <= 12; i++) {
+                GizmoDrawing.point(at.add(back.multiply(i * 0.45)), argb(255 - i * 18, i < 4 ? 0xFFE070 : 0xFF6A1E), 26f - i * 1.7f);
+            }
+        } else if (kill.style == 3) {
+            double size = k < 0.8 ? Math.min(1, k * 4) : (1 - k) * 5;
+            sphere(c, 0.55 * size, argb(255, 0x050008));
+            sphere(c, 0.7 * size, argb(90, 0x7A20FF));
+            for (int ring = 0; ring < 3; ring++) {
+                for (int i = 0; i < 40; i++) {
+                    double a = i * Math.PI / 20 + t * (0.25 + ring * 0.08), radius = (1.0 + ring * 0.45) * size;
+                    Vec3d at = c.add(Math.cos(a) * radius, Math.sin(a) * radius * 0.25 * (ring - 1), Math.sin(a) * radius);
+                    GizmoDrawing.point(at, argb(i * 6, mix(0xFF8A30, 0xB060FF, ring / 2.0)), 7f);
+                }
+            }
+        } else if (kill.style == 4) {
+            int alpha = (int) (230 * (1 - k));
+            Vec3d head = c.add(0, 0.6 + k * 4, 0);
+            sphere(head, 0.25, argb(alpha, 0xDFFBFF));
+            beam(head.add(0, -0.25, 0), head.add(0, -1.0, 0), 0.14 * (1 - k * 0.5), argb(alpha / 2, 0xBFF3FF));
+            band(head.add(0, 0.45, 0), 0.25, 0.33, argb(alpha, 0xFFE27A));
+            wings(head.add(0, -0.4, 0), new Vec3d(0, 0, 1), new Vec3d(-1, 0, 0), 0xBFF3FF, t);
         }
     }
 

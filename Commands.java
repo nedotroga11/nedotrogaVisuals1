@@ -20,6 +20,7 @@ public final class Commands {
             }
             case ".hud" -> {
                 Config.I.hudPos.clear();
+                Config.I.hudScale.clear();
                 Config.save();
                 NedotrogaClient.say("Позиции HUD сброшены");
             }

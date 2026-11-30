@@ -108,6 +108,7 @@ public class NedotrogaClient implements ClientModInitializer {
         }
 
         boolean dead = mc.player.isDead();
+        if (dead && !wasDead) Effects.deaths++;
         if (dead && !wasDead && c.deathPoint) {
             c.gpsOn = true;
             c.gpsX = (int) Math.floor(mc.player.getX());
