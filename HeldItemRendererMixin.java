@@ -30,6 +30,27 @@ public class HeldItemRendererMixin {
         matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * c.handRotZ));
         float s = c.handScale / 100f;
         matrices.scale(s, s, s);
+        if (hand == Hand.MAIN_HAND && swingProgress > 0f) {
+            float wave = (float) Math.sin(swingProgress * Math.PI); // 0 → 1 → 0
+            switch (Math.floorMod(c.attackAnim, 6)) {
+                case 1 -> { // рубящий
+                    matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45f * wave));
+                    matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-50f * wave));
+                }
+                case 2 -> matrices.translate(-0.15f * wave, 0.1f * wave, -0.55f * wave); // выпад
+                case 3 -> matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(360f * swingProgress)); // вращение
+                case 4 -> { // удар сверху
+                    matrices.translate(0f, 0.35f * wave, 0f);
+                    matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-95f * wave));
+                }
+                case 5 -> { // боковой взмах
+                    matrices.translate(-0.45f * wave, 0f, 0f);
+                    matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(80f * wave));
+                    matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(30f * wave));
+                }
+                default -> { }
+            }
+        }
         matrices.translate(-px, -py, -pz);
     }
 

@@ -8,6 +8,8 @@ import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.item.Item;
+import net.minecraft.item.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
@@ -23,8 +25,8 @@ import java.util.Map;
 
 /** HUD. Открой чат (T) и перетаскивай элементы мышью. Вид настраивается в меню. */
 public final class Hud {
-    public static final String[] IDS = {"main", "coords", "armor", "cps", "target", "effects", "combo", "gps", "hotkeys", "social", "inventory", "keys", "stats", "compass"};
-    public static final String[] NAMES = {"Название", "Координаты", "Броня", "CPS", "Цель", "Эффекты", "Серия ударов", "GPS", "Горячие клавиши", "Игроки рядом", "Инвентарь", "Клавиши WASD", "Статистика", "Компас"};
+    public static final String[] IDS = {"main", "coords", "armor", "cps", "target", "effects", "combo", "gps", "hotkeys", "social", "inventory", "keys", "stats", "compass", "staff", "net", "newyear", "supplies", "modules"};
+    public static final String[] NAMES = {"Название", "Координаты", "Броня", "CPS", "Цель", "Эффекты", "Серия ударов", "GPS", "Горячие клавиши", "Игроки рядом", "Инвентарь", "Клавиши WASD", "Статистика", "Компас", "Staff List", "Пинг и скорость", "До Нового года", "Запасы", "Список модулей"};
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final int WHITE = 0xFFFFFFFF;
     private static String dragging;
@@ -77,6 +79,7 @@ public final class Hud {
         if (mc.player == null || mc.options.hudHidden) return;
         var p = mc.player;
         countClicks(mc);
+        healthAlert(g, mc);
         if (Effects.flash > 0) { // вспышка взрыва
             g.fill(0, 0, g.getScaledWindowWidth(), g.getScaledWindowHeight(), ((int) (Effects.flash * 120) << 24) | 0xFFC060);
         }
@@ -123,7 +126,64 @@ public final class Hud {
                     String.format("В игре: %d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)));
         }
         if (Config.I.compass) text(g, mc, "compass", midX - 70, 62, compass(p.getYaw()));
+        if (Config.I.staffList) {
+            List<String> staff = Staff.online(mc);
+            if (!staff.isEmpty() || edit) list(g, mc, "staff", 6, 220, "Staff (" + staff.size() + ")", staff);
+        }
+        if (Config.I.netInfo) {
+            var entry = mc.getNetworkHandler() == null ? null : mc.getNetworkHandler().getPlayerListEntry(p.getUuid());
+            double speed = Math.hypot(p.getX() - p.lastX, p.getZ() - p.lastZ) * 20;
+            text(g, mc, "net", 90, 42, "Пинг " + (entry == null ? 0 : entry.getLatency()) + " мс  " + String.format("%.1f бл/с", speed));
+        }
+        if (Config.I.newYear && Config.I.countdown) text(g, mc, "newyear", midX - 80, 80, Festive.countdown());
+        if (Config.I.supplies) supplies(g, mc, midX + 100, height - 24);
+        if (Config.I.moduleList) {
+            List<String> on = new ArrayList<>();
+            for (String name : Modules.NAMES) if (Modules.isOn(name)) on.add(name);
+            list(g, mc, "modules", w - 100, 6, "Модули", on);
+        }
         wasDown = down;
+    }
+
+    /** Сколько осталось тотемов, золотых яблок и стрел. */
+    private static void supplies(DrawContext g, MinecraftClient mc, int defX, int defY) {
+        if (!shown("supplies")) return;
+        Item[] items = {Items.TOTEM_OF_UNDYING, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE, Items.ARROW};
+        int[] count = new int[items.length];
+        var inventory = mc.player.getInventory();
+        for (int i = 0; i < inventory.size(); i++) {
+            ItemStack stack = inventory.getStack(i);
+            for (int k = 0; k < items.length; k++) if (stack.isOf(items[k])) count[k] += stack.getCount();
+        }
+        int used = 0;
+        for (int n : count) if (n > 0) used++;
+        if (used == 0 && !edit) return;
+        int boxWidth = Math.max(1, used) * 38 + 8;
+        int[] pos = place(g, mc, "supplies", defX, defY, boxWidth, 20);
+        box(g, pos[0], pos[1], boxWidth, 20, accent("supplies"));
+        int x = pos[0] + 6;
+        for (int k = 0; k < items.length; k++) {
+            if (count[k] == 0) continue;
+            g.drawItem(new ItemStack(items[k]), x, pos[1] + 2);
+            g.drawTextWithShadow(mc.textRenderer, String.valueOf(count[k]), x + 19, pos[1] + 6, WHITE);
+            x += 38;
+        }
+        g.getMatrices().popMatrix();
+    }
+
+    /** Красная пульсация по краям, когда мало здоровья. */
+    private static void healthAlert(DrawContext g, MinecraftClient mc) {
+        var p = mc.player;
+        if (!Config.I.healthAlert || p.isCreative() || p.isSpectator() || p.getHealth() > 6f || p.isDead()) return;
+        int w = g.getScaledWindowWidth(), h = g.getScaledWindowHeight();
+        float pulse = 0.6f + 0.4f * (float) Math.sin(System.currentTimeMillis() / 180.0);
+        for (int i = 0; i < 14; i++) {
+            int color = ((int) (pulse * (14 - i) * 9) << 24) | 0xD01020, edge = i * 3;
+            g.fill(edge, edge, w - edge, edge + 3, color);
+            g.fill(edge, h - edge - 3, w - edge, h - edge, color);
+            g.fill(edge, edge + 3, edge + 3, h - edge - 3, color);
+            g.fill(w - edge - 3, edge + 3, w - edge, h - edge - 3, color);
+        }
     }
 
     private static String compass(float yaw) {
@@ -160,7 +220,7 @@ public final class Hud {
         for (int i = 0; i < 27; i++) {
             ItemStack stack = mc.player.getInventory().getStack(i + 9);
             int x = pos[0] + 4 + (i % 9) * 18, y = pos[1] + 14 + (i / 9) * 18;
-            g.fill(x, y, x + 16, y + 16, 0x30FFFFFF);
+            Ui.round(g, x, y, 16, 16, 4, 0x28FFFFFF);
             if (stack.isEmpty()) {
                 free++;
             } else {
@@ -187,7 +247,7 @@ public final class Hud {
 
     private static void key(DrawContext g, MinecraftClient mc, String name, int x, int y, int w, boolean pressed) {
         int h = name.length() > 1 ? 14 : 20;
-        g.fill(x, y, x + w, y + h, pressed ? accent("keys") : 0x80000000);
+        Ui.round(g, x, y, w, h, 5, pressed ? accent("keys") : panel(0x101018));
         g.drawCenteredTextWithShadow(mc.textRenderer, name, x + w / 2, y + (h - 8) / 2, WHITE);
     }
 
@@ -203,16 +263,14 @@ public final class Hud {
         int wanted = Math.max(mc.textRenderer.getWidth(text) + 28, edit ? 200 : 90);
         islandWidth += (wanted - islandWidth) * 0.15f;
         int w = (int) islandWidth, h = edit ? 36 : 18, x = g.getScaledWindowWidth() / 2 - w / 2, y = 4;
-        g.fill(x + 4, y, x + w - 4, y + h, 0xF0000000);
-        g.fill(x + 1, y + 2, x + 4, y + h - 2, 0xF0000000);
-        g.fill(x + w - 4, y + 2, x + w - 1, y + h - 2, 0xF0000000);
+        Ui.round(g, x, y, w, h, 9, panel(0x000000));
         g.drawCenteredTextWithShadow(mc.textRenderer, text, x + w / 2, y + 5, WHITE);
-        g.fill(x + 7, y + 7, x + 11, y + 11, note != null ? 0xFFFFD23D : 0xFF22FF55);
+        Ui.round(g, x + 7, y + 7, 4, 4, 2, note != null ? 0xFFFFD23D : 0xFF22FF55);
         if (!edit) return;
         int mx = (int) mc.mouse.getScaledX(mc.getWindow()), my = (int) mc.mouse.getScaledY(mc.getWindow());
         for (int i = 0; i < QUICK.length; i++) {
             int bx = g.getScaledWindowWidth() / 2 - 94 + i * 48, by = y + 19;
-            g.fill(bx, by, bx + 44, by + 13, Modules.isOn(QUICK[i]) ? 0xFF6C4CD8 : 0xFF2A2A38);
+            Ui.round(g, bx, by, 44, 13, 6, Modules.isOn(QUICK[i]) ? 0xFF6C4CD8 : 0xFF2A2A38);
             g.drawCenteredTextWithShadow(mc.textRenderer, QUICK_NAMES[i], bx + 22, by + 3, WHITE);
             if (down && !wasDown && mx >= bx && mx < bx + 44 && my >= by && my < by + 13) Modules.toggle(QUICK[i]);
         }
@@ -283,8 +341,8 @@ public final class Hud {
         float part = target == null ? 1f : MathHelper.clamp(target.getHealth() / target.getMaxHealth(), 0f, 1f);
         g.drawTextWithShadow(mc.textRenderer, target == null ? "Цель" : target.getName().getString(),
                 pos[0] + 7, pos[1] + 6, WHITE);
-        g.fill(pos[0] + 7, pos[1] + 19, pos[0] + w - 6, pos[1] + 22, 0x80000000);
-        g.fill(pos[0] + 7, pos[1] + 19, pos[0] + 7 + (int) ((w - 13) * part), pos[1] + 22, accent("target"));
+        Ui.round(g, pos[0] + 7, pos[1] + 19, w - 13, 4, 2, 0x80000000);
+        Ui.round(g, pos[0] + 7, pos[1] + 19, (w - 13) * part, 4, 2, accent("target"));
         g.getMatrices().popMatrix();
     }
 
@@ -319,9 +377,25 @@ public final class Hud {
         return new int[]{x, y};
     }
 
+    /** Шапка снега на верхнем краю панели. */
+    private static void snowCap(DrawContext g, int x, int y, int w) {
+        Ui.round(g, x + 3, y - 1.5f, w - 6, 3, 1.5f, 0xF0F4FAFF);
+        for (int i = 7; i < w - 10; i += 13) {
+            float size = 3 + (i * 7 % 4);
+            Ui.round(g, x + i, y - size / 2, size * 1.8f, size, size / 2, 0xF0FFFFFF);
+        }
+    }
+
+    private static int panel(int rgb) {
+        int alpha = MathHelper.clamp(Config.I.hudOpacity, 0, 100) * 255 / 100;
+        return (alpha << 24) | rgb;
+    }
+
+    /** Плавная панель с настраиваемой прозрачностью. */
     private static void box(DrawContext g, int x, int y, int w, int h, int accent) {
-        g.fill(x, y, x + w, y + h, Config.I.hudMinimal ? 0x50000000 : 0xD0111117);
-        g.fill(x, y, x + 2, y + h, accent);
-        if (!Config.I.hudMinimal) g.fill(x, y, x + w, y + 1, accent);
+        Ui.round(g, x, y, w, h, 6, panel(0x101018));
+        Ui.round(g, x + 2, y + 4, 2, h - 8, 1, accent);
+        if (!Config.I.hudMinimal) Ui.round(g, x + 8, y, w - 16, 1.5f, 0.75f, accent);
+        if (Config.I.newYear) snowCap(g, x, y, w);
     }
 }

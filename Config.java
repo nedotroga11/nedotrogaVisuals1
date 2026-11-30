@@ -35,6 +35,14 @@ public class Config {
     public int killStyle = 0, hitVolume = 60, hitPitch = 100;
     public boolean damageNumbers = true, stats = false, compass = false;
     public Map<String, Float> hudScale = new HashMap<>();
+    public int hudOpacity = 55, attackAnim = 0;
+    public boolean ps5Servers = true, slash3d = false, staffList = true, netInfo = true;
+    public java.util.List<String> staffNames = new java.util.ArrayList<>();
+    public boolean newYear = true, liteFestive = false, countdown = true, salute = false, santaHat = false, tree = false;
+    public double treeX, treeY, treeZ;
+    public boolean blockOutline = false, healthAlert = true, noHurtCam = false, moduleList = false, supplies = true,
+            gpsBeacon = true, menuSnow = true;
+    public int lowFire = 0, menuAccent = 4;
     public int capePattern = 0, hitAura = 4, hudColor = 4, gpsColor = 2;
     public int hatRadius = 62, hatHeight = 32, hatAlpha = 150, hatSides = 48;
     public int aspect = 0, aspectCustom = 160, zoom = 4, blurStrength = 50;
@@ -55,6 +63,7 @@ public class Config {
                 if (c != null) I = c;
                 if (I.binds == null) I.binds = new HashMap<>();
                 if (I.hudPos == null) I.hudPos = new HashMap<>();
+                if (I.staffNames == null) I.staffNames = new java.util.ArrayList<>();
                 if (I.friends == null) I.friends = new java.util.ArrayList<>();
                 if (I.hudHidden == null) I.hudHidden = new HashMap<>();
                 if (I.hudColors == null) I.hudColors = new HashMap<>();

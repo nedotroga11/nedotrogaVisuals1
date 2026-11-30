@@ -4,6 +4,8 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.DrawStyle;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
@@ -12,6 +14,8 @@ import net.minecraft.world.debug.gizmo.GizmoDrawing;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /** Всё объёмное рисование в мире, каждый кадр. */
 public final class Render {
@@ -22,6 +26,8 @@ public final class Render {
         Vec3d middle() { return a.add(b).add(c).add(d).multiply(0.25); }
     }
 
+    private static final Map<Entity, long[]> RANGE = new WeakHashMap<>();
+
     private Render() {}
 
     public static void frame() {
@@ -31,6 +37,7 @@ public final class Render {
         try (var scope = mc.worldRenderer.startDrawingGizmos()) {
             for (Effects.Hit hit : Effects.HITS) hitAura(hit, f);
             for (Effects.Kill kill : Effects.KILL_FX) killFx(kill, f);
+            for (Effects.Slash slash : Effects.SLASHES) slash(mc, slash, f);
             for (Effects.Damage damage : Effects.DAMAGE) {
                 if (damage.text != null && damage.entity.isAlive()) {
                     GizmoDrawing.entityLabel(damage.entity, damage.t / 5, damage.text, argb(255, 0xFF5050), 0.5f);
@@ -38,6 +45,9 @@ public final class Render {
             }
             for (Effects.Blast blast : Effects.BLASTS) blast(blast, f);
             Extra.frame(mc);
+            Winter.frame(mc, f);
+            if (Config.I.blockOutline) blockOutline(mc);
+            if (Config.I.gpsOn && Config.I.gpsBeacon) beacon(mc, f);
             if (Config.I.sky == 1 || Config.I.sky == 3) stars(mc, f);
             if (Config.I.hitRange) hitRange(mc, f);
             if (Config.I.hitbox) hitboxes(mc, f);
@@ -116,6 +126,28 @@ public final class Render {
         quad(a.add(v), b.add(v), b.subtract(v), a.subtract(v), color);
     }
 
+    // ---------- подсветка блока и маяк GPS ----------
+
+    private static void blockOutline(MinecraftClient mc) {
+        if (!(mc.crosshairTarget instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return;
+        var shape = mc.world.getBlockState(hit.getBlockPos()).getOutlineShape(mc.world, hit.getBlockPos());
+        if (shape.isEmpty()) return;
+        Box box = shape.getBoundingBox().offset(hit.getBlockPos()).expand(0.004);
+        outline(box, argb(255, Effects.color()), 0.008);
+        GizmoDrawing.box(box, DrawStyle.filled(argb(40, Effects.color())));
+    }
+
+    private static void beacon(MinecraftClient mc, float f) {
+        Vec3d me = mc.player.getLerpedPos(f);
+        Vec3d to = new Vec3d(Config.I.gpsX + 0.5 - me.x, 0, Config.I.gpsZ + 0.5 - me.z);
+        double far = to.length();
+        if (far < 2) return;
+        Vec3d at = me.add(to.multiply(Math.min(far, 96) / far)); // далёкую точку показываем на краю видимости
+        int rgb = Effects.palette(Config.I.gpsColor);
+        beam(at.add(0, -20, 0), at.add(0, 60, 0), 0.12, argb(190, rgb));
+        beam(at.add(0, -20, 0), at.add(0, 60, 0), 0.4, argb(55, rgb));
+    }
+
     // ---------- круг радиуса удара ----------
 
     /** Зелёный круг: в радиусе есть цель. Красный: цели нет. */
@@ -124,20 +156,26 @@ public final class Render {
             if (player.isInvisible() || player.isSpectator() || !player.isAlive()) continue;
             if (player != mc.player && (mc.player.squaredDistanceTo(player) > 32 * 32 || !mc.player.canSee(player))) continue;
             double reach = player.getEntityInteractionRange();
-            Vec3d eye = player.getEyePos();
-            boolean found = false;
-            for (Entity e : mc.world.getEntities()) {
-                if (e == player || !(e instanceof LivingEntity) || !e.isAlive() || e.isInvisible()) continue;
-                Box b = e.getBoundingBox();
-                Vec3d near = new Vec3d(MathHelper.clamp(eye.x, b.minX, b.maxX),
-                        MathHelper.clamp(eye.y, b.minY, b.maxY), MathHelper.clamp(eye.z, b.minZ, b.maxZ));
-                if (eye.squaredDistanceTo(near) <= reach * reach) {
-                    found = true;
-                    break;
-                }
+            long[] cached = RANGE.computeIfAbsent(player, key -> new long[]{-100, 0});
+            if (Effects.age - cached[0] >= 3 || Effects.age < cached[0]) { // ищем цель раз в 3 тика
+                cached[0] = Effects.age;
+                cached[1] = hasTarget(mc, player, reach) ? 1 : 0;
             }
+            boolean found = cached[1] == 1;
             band(player.getLerpedPos(f).add(0, 0.05, 0), reach - 0.07, reach, found ? 0xC022FF55 : 0xC0FF3030);
         }
+    }
+
+    private static boolean hasTarget(MinecraftClient mc, Entity player, double reach) {
+        Vec3d eye = player.getEyePos();
+        for (Entity e : mc.world.getEntities()) {
+            if (e == player || !(e instanceof LivingEntity) || !e.isAlive() || e.isInvisible()) continue;
+            Box b = e.getBoundingBox();
+            Vec3d near = new Vec3d(MathHelper.clamp(eye.x, b.minX, b.maxX),
+                    MathHelper.clamp(eye.y, b.minY, b.maxY), MathHelper.clamp(eye.z, b.minZ, b.maxZ));
+            if (eye.squaredDistanceTo(near) <= reach * reach) return true;
+        }
+        return false;
     }
 
     private static void stars(MinecraftClient mc, float f) {
@@ -415,12 +453,64 @@ public final class Render {
                 }
             }
         } else if (kill.style == 4) {
-            int alpha = (int) (230 * (1 - k));
-            Vec3d head = c.add(0, 0.6 + k * 4, 0);
-            sphere(head, 0.25, argb(alpha, 0xDFFBFF));
-            beam(head.add(0, -0.25, 0), head.add(0, -1.0, 0), 0.14 * (1 - k * 0.5), argb(alpha / 2, 0xBFF3FF));
-            band(head.add(0, 0.45, 0), 0.25, 0.33, argb(alpha, 0xFFE27A));
-            wings(head.add(0, -0.4, 0), new Vec3d(0, 0, 1), new Vec3d(-1, 0, 0), 0xBFF3FF, t);
+            soul(c, t, k, kill.seed);
+        }
+    }
+
+    /** Полупрозрачный человеческий силуэт, который отрывается от тела и растворяется. */
+    private static void soul(Vec3d c, double t, double k, long seed) {
+        double appear = Math.min(1, k * 6), fade = appear * Math.pow(1 - k, 0.8);
+        double lift = k * k * 3.2 + k * 0.4, sway = Math.sin(t * 0.14) * 0.12;
+        Vec3d feet = c.add(sway, -0.9 + lift, Math.cos(t * 0.11) * 0.08);
+        Vec3d hip = feet.add(0, 0.75, 0), neck = feet.add(-sway * 0.4, 1.42, 0), head = neck.add(0, 0.24, 0);
+        Vec3d side = new Vec3d(Math.cos((seed % 628) / 100.0), 0, Math.sin((seed % 628) / 100.0));
+        for (int layer = 0; layer < 2; layer++) { // плотная середина и мягкое свечение
+            double size = layer == 0 ? 1 : 1.7;
+            int color = argb((int) ((layer == 0 ? 130 : 40) * fade), layer == 0 ? 0xE8FBFF : 0x8FD8FF);
+            sphere(head, 0.17 * size, color);
+            beam(hip, neck, 0.17 * size, color);
+            for (int s = -1; s <= 1; s += 2) {
+                Vec3d shoulder = neck.add(side.multiply(s * 0.22)).add(0, -0.08, 0);
+                Vec3d elbow = shoulder.add(side.multiply(s * (0.16 + k * 0.2))).add(0, -0.3 + k * 0.35, 0);
+                Vec3d hand = elbow.add(side.multiply(s * 0.1)).add(0, -0.26 + k * 0.5, 0);
+                beam(shoulder, elbow, 0.065 * size, color);
+                beam(elbow, hand, 0.05 * size, color);
+                // ноги тают в дымку
+                Vec3d knee = hip.add(side.multiply(s * 0.11)).add(0, -0.38, 0);
+                Vec3d end = knee.add(Math.sin(t * 0.3 + s) * 0.12, -0.38, Math.cos(t * 0.25 + s) * 0.08);
+                beam(hip.add(side.multiply(s * 0.09)), knee, 0.08 * size * (1 - k * 0.4), color);
+                beam(knee, end, 0.05 * size * (1 - k * 0.7), color);
+            }
+        }
+        for (int i = 0; i < 45; i++) { // светящиеся клочья, тянущиеся вниз
+            double phase = (i * 0.137 + t * 0.025) % 1.0, angle = i * 2.4 + t * 0.09;
+            double radius = 0.12 + phase * 0.35;
+            Vec3d at = neck.add(Math.cos(angle) * radius, -phase * 1.9, Math.sin(angle) * radius);
+            GizmoDrawing.point(at, argb(Math.max(8, (int) (200 * fade * (1 - phase))), 0xCFF4FF), (float) (7 - phase * 5));
+        }
+    }
+
+    // ---------- след взмаха ----------
+
+    private static void slash(MinecraftClient mc, Effects.Slash slash, float f) {
+        var p = mc.player;
+        double k = Math.min(1, (slash.t + f) / Effects.SLASH);
+        Vec3d look = p.getRotationVec(f);
+        Vec3d side = look.crossProduct(UP);
+        side = side.lengthSquared() < 0.001 ? new Vec3d(1, 0, 0) : side.normalize();
+        if (slash.mirrored) side = side.multiply(-1);
+        Vec3d up = side.crossProduct(look).normalize();
+        if (up.y < 0) up = up.multiply(-1);
+        Vec3d center = p.getLerpedPos(f).add(0, p.getEyePos().y - p.getY() - 0.15, 0).add(look.multiply(1.6));
+        for (int i = 0; i < 20; i++) {
+            double u = i / 20.0, v = (i + 1) / 20.0;
+            if (u > k * 1.8) break;
+            double a = -1.3 + u * 2.6, b = -1.3 + v * 2.6;
+            Vec3d outerA = center.add(side.multiply(Math.sin(a) * 1.1)).add(up.multiply(Math.sin(a) * 0.45)).add(look.multiply(Math.cos(a) * 0.5));
+            Vec3d outerB = center.add(side.multiply(Math.sin(b) * 1.1)).add(up.multiply(Math.sin(b) * 0.45)).add(look.multiply(Math.cos(b) * 0.5));
+            double wa = Math.sin(u * Math.PI) * 0.16, wb = Math.sin(v * Math.PI) * 0.16;
+            int alpha = (int) (200 * (1 - k) * (0.3 + u * 0.7));
+            quad(outerA, outerB, outerB.add(up.multiply(-wb)), outerA.add(up.multiply(-wa)), argb(alpha, mix(Effects.color(), 0xFFFFFF, u * 0.7)));
         }
     }
 

@@ -6,7 +6,7 @@ import java.util.List;
 public final class Modules {
     public static final List<String> NAMES = List.of(
             "hud", "killeffect", "hitbox", "hat", "cape", "aura", "trail", "sprint", "weather", "jumpcircle", "targetring", "wings", "fullbright", "fpsboost",
-            "social", "hotkeys", "island", "hitrange", "animations", "inventory");
+            "newyear", "tree", "santahat", "salute", "social", "hotkeys", "island", "hitrange", "animations", "inventory");
 
     private Modules() {}
 
@@ -28,6 +28,10 @@ public final class Modules {
             case "fullbright" -> c.fullbright;
             case "fpsboost" -> c.fpsBoost;
             case "social" -> c.social;
+            case "newyear" -> c.newYear;
+            case "tree" -> c.tree;
+            case "santahat" -> c.santaHat;
+            case "salute" -> c.salute;
             case "hotkeys" -> c.hotkeys;
             case "island" -> c.island;
             case "hitrange" -> c.hitRange;
@@ -59,6 +63,20 @@ public final class Modules {
                 on = c.fpsBoost;
             }
             case "social" -> on = c.social = !c.social;
+            case "newyear" -> on = c.newYear = !c.newYear;
+            case "santahat" -> on = c.santaHat = !c.santaHat;
+            case "salute" -> on = c.salute = !c.salute;
+            case "tree" -> {
+                on = !c.tree;
+                var player = net.minecraft.client.MinecraftClient.getInstance().player;
+                if (on && player != null) { // ставим ёлку в трёх блоках перед игроком
+                    var look = net.minecraft.util.math.Vec3d.fromPolar(0f, player.getYaw());
+                    c.treeX = player.getX() + look.x * 3;
+                    c.treeY = player.getY();
+                    c.treeZ = player.getZ() + look.z * 3;
+                }
+                c.tree = on;
+            }
             case "hotkeys" -> on = c.hotkeys = !c.hotkeys;
             case "island" -> on = c.island = !c.island;
             case "hitrange" -> on = c.hitRange = !c.hitRange;

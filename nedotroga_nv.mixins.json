@@ -2,6 +2,6 @@
   "required": true,
   "package": "ru.nedotroga.nv.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["HeldItemRendererMixin", "LivingEntityMixin", "GameRendererMixin", "CameraMixin"],
+  "client": ["HeldItemRendererMixin", "LivingEntityMixin", "GameRendererMixin", "CameraMixin", "FireOverlayMixin"],
   "injectors": { "defaultRequire": 1 }
 }

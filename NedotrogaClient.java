@@ -8,7 +8,10 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.GameMenuScreen;
+import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
@@ -64,6 +67,15 @@ public class NedotrogaClient implements ClientModInitializer {
 
         WorldRenderEvents.AFTER_ENTITIES.register(Sky::render);
 
+        // новогоднее оформление главного меню и паузы
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof TitleScreen || screen instanceof GameMenuScreen) {
+                ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> {
+                    if (Config.I.newYear) Festive.decorate(g, s.width, s.height);
+                });
+            }
+        });
+
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
             if (player == MinecraftClient.getInstance().player) {
                 Pvp.attacked(entity);
@@ -85,6 +97,7 @@ public class NedotrogaClient implements ClientModInitializer {
         while (menuKey.wasPressed()) {
             if (mc.currentScreen == null) mc.setScreen(new Menu());
         }
+        ServersScreen.replace(mc);
         if (mc.player == null || mc.world == null) return;
         Config c = Config.I;
 
@@ -128,5 +141,6 @@ public class NedotrogaClient implements ClientModInitializer {
         Effects.tick(mc);
         Ambient.tick(mc);
         Snow.tick(mc);
+        Winter.tick(mc);
     }
 }

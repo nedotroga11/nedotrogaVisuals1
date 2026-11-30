@@ -33,6 +33,11 @@ public final class Effects {
     static final List<Kill> KILL_FX = new ArrayList<>();
     static final List<Damage> DAMAGE = new ArrayList<>();
     static int kills, deaths;
+    public static final String[] ANIMS = {"обычная", "рубящий", "выпад", "вращение", "сверху", "боковой"};
+    static final int SLASH = 6;
+    static final List<Slash> SLASHES = new ArrayList<>();
+    private static float lastSwing;
+    private static boolean slashSide;
     static Entity lastTarget;
     static int age;
     static float flash;
@@ -100,6 +105,13 @@ public final class Effects {
         Damage(Entity entity, float health) { this.entity = entity; this.health = health; }
     }
 
+    /** След от взмаха в мире. */
+    static final class Slash {
+        final boolean mirrored;
+        int t;
+        Slash(boolean mirrored) { this.mirrored = mirrored; }
+    }
+
     private Effects() {}
 
     public static int color() {
@@ -146,6 +158,13 @@ public final class Effects {
         drones(mc);
         killEffects(mc);
         damage();
+        SLASHES.removeIf(s -> ++s.t >= SLASH);
+        float swing = mc.player.getHandSwingProgress(1f);
+        if (Config.I.slash3d && swing > 0f && (lastSwing == 0f || swing < lastSwing)) {
+            slashSide = !slashSide;
+            SLASHES.add(new Slash(slashSide));
+        }
+        lastSwing = swing;
         weather(mc);
         movement(mc);
     }

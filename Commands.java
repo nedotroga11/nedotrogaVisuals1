@@ -15,7 +15,7 @@ public final class Commands {
             case ".help" -> {
                 NedotrogaClient.say(".bind <клавиша> <модуль> | .bind remove <модуль> | .bind list");
                 NedotrogaClient.say(".gps <x> <z> | .gps here | .gps off");
-                NedotrogaClient.say(".toggle <модуль> | .coords | .hud reset | T + мышь: двигать HUD | .friend add <ник>");
+                NedotrogaClient.say(".toggle <модуль> | .coords | .hud reset | T + мышь: двигать HUD | .friend add <ник> | .staff add <ник> | .tree [off] | .salute");
                 NedotrogaClient.say("Модули: " + String.join(", ", Modules.NAMES));
             }
             case ".hud" -> {
@@ -24,6 +24,26 @@ public final class Commands {
                 Config.save();
                 NedotrogaClient.say("Позиции HUD сброшены");
             }
+            case ".staff" -> {
+                Config c = Config.I;
+                if (a.length == 3 && a[1].equals("add")) {
+                    if (!c.staffNames.contains(a[2])) c.staffNames.add(a[2]);
+                    Config.save();
+                    NedotrogaClient.say("Добавлен в staff: " + a[2]);
+                } else if (a.length == 3 && a[1].equals("remove")) {
+                    c.staffNames.remove(a[2]);
+                    Config.save();
+                    NedotrogaClient.say("Убран из staff: " + a[2]);
+                } else {
+                    NedotrogaClient.say("Staff: " + String.join(", ", c.staffNames) + " (.staff add|remove <ник>)");
+                }
+            }
+            case ".tree" -> {
+                if (a.length > 1 && a[1].equals("off")) Config.I.tree = true; // toggle ниже выключит
+                else Config.I.tree = false;      // toggle поставит заново перед вами
+                NedotrogaClient.say(Modules.toggle("tree"));
+            }
+            case ".salute" -> Winter.launch(MinecraftClient.getInstance());
             case ".friend" -> {
                 Config c = Config.I;
                 if (a.length == 3 && a[1].equals("add")) {

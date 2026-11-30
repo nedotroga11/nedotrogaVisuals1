@@ -34,8 +34,12 @@ public class Menu extends Screen {
     private String query = "";
     private static final int W = 360, H = 240, SIDE = 92, ROW = 26;
     private static final int BG = 0xF0111117, SIDEBAR = 0xF016161F, CARD = 0xFF1C1C27, HOVER = 0xFF262636,
-            ACCENT = 0xFF8B6CFF, WHITE = 0xFFFFFFFF, GRAY = 0xFF8C8CA0;
+            WHITE = 0xFFFFFFFF, GRAY = 0xFF8C8CA0;
     private static int tab;
+
+    private static int accent() {
+        return 0xFF000000 | Effects.palette(Config.I.menuAccent);
+    }
 
     private enum Kind { SWITCH, SLIDER, CHOICE }
 
@@ -62,6 +66,13 @@ public class Menu extends Screen {
         tabs.add(new Tab("HUD", List.of(
                 module("HUD на экране", "hud", () -> c.hud),
                 toggle("Минималистичный HUD", () -> c.hudMinimal, () -> c.hudMinimal = !c.hudMinimal),
+                slider("Плотность фона HUD % (меньше = прозрачнее)", () -> c.hudOpacity, v -> c.hudOpacity = v, 0, 100),
+                toggle("Тревога при низком HP", () -> c.healthAlert, () -> c.healthAlert = !c.healthAlert),
+                toggle("Запасы: тотемы, яблоки, стрелы", () -> c.supplies, () -> c.supplies = !c.supplies),
+                toggle("Список включённых модулей", () -> c.moduleList, () -> c.moduleList = !c.moduleList),
+                color("Цвет меню", () -> c.menuAccent, v -> c.menuAccent = v),
+                toggle("Staff List", () -> c.staffList, () -> c.staffList = !c.staffList),
+                toggle("Пинг и скорость", () -> c.netInfo, () -> c.netInfo = !c.netInfo),
                 color("Общий цвет HUD", () -> c.hudColor, v -> c.hudColor = v),
                 color("Цвет GPS", () -> c.gpsColor, v -> c.gpsColor = v),
                 choice("Двигать и менять размер", () -> "открыть", () -> MinecraftClient.getInstance().setScreen(new ChatScreen("", false))),
@@ -110,6 +121,8 @@ public class Menu extends Screen {
                         close();
                     }
                 }),
+                choice("Анимация удара", () -> Effects.ANIMS[Math.floorMod(c.attackAnim, 6)], () -> c.attackAnim = Math.floorMod(c.attackAnim + 1, 6)),
+                toggle("3D-след взмаха", () -> c.slash3d, () -> c.slash3d = !c.slash3d),
                 toggle("Цифры урона", () -> c.damageNumbers, () -> c.damageNumbers = !c.damageNumbers),
                 module("Кольцо на цели", "targetring", () -> c.targetRing),
                 module("Круги при прыжке", "jumpcircle", () -> c.jumpCircle))));
@@ -160,8 +173,22 @@ public class Menu extends Screen {
                 choice("Небо", () -> SKIES[Math.floorMod(c.sky, 6)], () -> c.sky = Math.floorMod(c.sky + 1, 6)),
                 toggle("Клавиши WASD на экране", () -> c.keystrokes, () -> c.keystrokes = !c.keystrokes),
                 toggle("Статистика сессии", () -> c.stats, () -> c.stats = !c.stats),
-                toggle("Компас", () -> c.compass, () -> c.compass = !c.compass))));
+                toggle("Компас", () -> c.compass, () -> c.compass = !c.compass),
+                toggle("Серверы в стиле PS5", () -> c.ps5Servers, () -> c.ps5Servers = !c.ps5Servers))));
+        tabs.add(new Tab("Новый год", List.of(
+                module("Новогоднее оформление", "newyear", () -> c.newYear),
+                toggle("Лёгкое оформление (слабый ПК)", () -> c.liteFestive, () -> c.liteFestive = !c.liteFestive),
+                toggle("Отсчёт до Нового года", () -> c.countdown, () -> c.countdown = !c.countdown),
+                module("3D-ёлка (ставится перед вами)", "tree", () -> c.tree),
+                module("Шапка Санты (вид F5)", "santahat", () -> c.santaHat),
+                module("Салют в небе", "salute", () -> c.salute),
+                toggle("Снег в этом меню", () -> c.menuSnow, () -> c.menuSnow = !c.menuSnow),
+                choice("Снег в мире", () -> c.weather == 4 ? "идёт" : "выкл", () -> c.weather = c.weather == 4 ? 0 : 4))));
         tabs.add(new Tab("Мир", List.of(
+                toggle("Подсветка блока", () -> c.blockOutline, () -> c.blockOutline = !c.blockOutline),
+                toggle("Маяк на точке GPS", () -> c.gpsBeacon, () -> c.gpsBeacon = !c.gpsBeacon),
+                slider("Огонь на экране: опустить %", () -> c.lowFire, v -> c.lowFire = v, 0, 100),
+                toggle("Без тряски при уроне", () -> c.noHurtCam, () -> c.noHurtCam = !c.noHurtCam),
                 choice("Время суток", () -> Ambient.TIMES[Math.floorMod(c.time, 5)], () -> c.time = Math.floorMod(c.time + 1, 5)),
                 choice("Частицы вокруг", () -> Ambient.PARTICLES[Math.floorMod(c.ambient, 5)], () -> c.ambient = Math.floorMod(c.ambient + 1, 5)),
                 choice("Погода", () -> WEATHER[Math.floorMod(c.weather, 5)], () -> c.weather = Math.floorMod(c.weather + 1, 5)),
@@ -326,18 +353,19 @@ public class Menu extends Screen {
         g.getMatrices().scale(0.9f + 0.1f * smooth, 0.9f + 0.1f * smooth);
         g.getMatrices().translate(-width / 2f, -height / 2f);
 
+        Config c = Config.I;
         int x = left(), y = top();
         round(g, x, y, W, H, 10, BG);
         round(g, x + 4, y + 4, SIDE - 6, H - 8, 8, SIDEBAR);
-        text(g, "NEDOTROGA", x + 12, y + 9, ACCENT);
+        text(g, "NEDOTROGA", x + 12, y + 9, accent());
         text(g, "Visuals-NV", x + 12, y + 20, GRAY);
 
-        float wantedTab = y + 34 + tab * 20;
+        float wantedTab = y + 34 + tab * 18;
         tabY = tabY < 0 ? wantedTab : ease(tabY, wantedTab);
         round(g, x + 8, tabY, SIDE - 14, 17, 5, HOVER);
-        round(g, x + 10, tabY + 4, 2, 9, 1, ACCENT);
+        round(g, x + 10, tabY + 4, 2, 9, 1, accent());
         for (int i = 0; i < tabs.size(); i++) {
-            text(g, tabs.get(i).name(), x + 17, y + 37 + i * 20, i == tab ? WHITE : GRAY);
+            text(g, tabs.get(i).name(), x + 17, y + 37 + i * 18, i == tab ? WHITE : GRAY);
         }
         text(g, query.isBlank() ? tabs.get(tab).name() : "Найдено", listX(), y + 12, WHITE);
 
@@ -358,7 +386,9 @@ public class Menu extends Screen {
             row(g, options.get(i), listX(), ry, rowWidth(), mouseX, mouseY);
         }
         g.disableScissor();
+        if (c.newYear) Festive.garland(g, x + 6, y - 6, W - 12);
         g.getMatrices().popMatrix();
+        if (c.newYear && c.menuSnow) Festive.snow(g, width, height, c.liteFestive ? 30 : 90);
     }
 
     private void row(DrawContext g, Option o, int rx, float ry, int rw, int mouseX, int mouseY) {
@@ -373,7 +403,7 @@ public class Menu extends Screen {
             boolean on = o.on.get();
             float k = ease(knobs.getOrDefault(o, on ? 1f : 0f), on ? 1f : 0f);
             knobs.put(o, k);
-            round(g, rx + rw - 32, 5.5f, 24, 12, 6, blend(0xFF3A3A4C, ACCENT, k));
+            round(g, rx + rw - 32, 5.5f, 24, 12, 6, blend(0xFF3A3A4C, accent(), k));
             round(g, rx + rw - 30.5f + 11 * k, 7, 9, 9, 4.5f, WHITE);
         } else if (o.kind == Kind.SLIDER) {
             int bx = rx + rw - 110, bw = 74;
@@ -381,13 +411,13 @@ public class Menu extends Screen {
             float k = ease(knobs.getOrDefault(o, target), target);
             knobs.put(o, k);
             round(g, bx, 10, bw, 3, 1.5f, 0xFF3A3A4C);
-            round(g, bx, 10, Math.max(3, bw * k), 3, 1.5f, ACCENT);
+            round(g, bx, 10, Math.max(3, bw * k), 3, 1.5f, accent());
             round(g, bx + bw * k - 4, 7.5f, 8, 8, 4, WHITE);
             String value = String.valueOf(o.get.get());
             text(g, value, rx + rw - 8 - textWidth(value), 6, GRAY);
         } else {
             String value = o.label.get();
-            text(g, value, rx + rw - 8 - textWidth(value), 6, ACCENT);
+            text(g, value, rx + rw - 8 - textWidth(value), 6, accent());
         }
         g.getMatrices().popMatrix();
     }
@@ -401,7 +431,7 @@ public class Menu extends Screen {
     public boolean mouseClicked(Click click, boolean doubled) {
         double mx = click.x(), my = click.y();
         for (int i = 0; i < tabs.size(); i++) {
-            int ty = top() + 34 + i * 20;
+            int ty = top() + 34 + i * 18;
             if (mx >= left() && mx < left() + SIDE && my >= ty && my < ty + 17) {
                 tab = i;
                 scroll = 0;
