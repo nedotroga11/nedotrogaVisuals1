@@ -29,10 +29,16 @@ public final class Render {
         if (mc.player == null || mc.world == null) return;
         float f = mc.getRenderTickCounter().getTickProgress(false);
         try (var scope = mc.worldRenderer.startDrawingGizmos()) {
+            for (Effects.Hit hit : Effects.HITS) hitAura(hit, f);
+            for (Effects.Blast blast : Effects.BLASTS) blast(blast, f);
+            Extra.frame(mc);
+            if (Config.I.sky != 0) sky(mc, f);
+            if (Config.I.hitRange) hitRange(mc, f);
             if (Config.I.hitbox) hitboxes(mc, f);
             if (Config.I.targetRing) targetRing(f);
             cosmetics(mc, f);
             trail();
+            paws();
             rings(f);
             for (Effects.Drone d : Effects.DRONES) shahed(mc, d, f);
         }
@@ -77,12 +83,98 @@ public final class Render {
         Vec3d eye = me.getLerpedPos(f).add(0, me.getEyePos().y - me.getY(), 0);
         for (Entity e : mc.world.getEntities()) {
             if (e == me || !e.isAlive() || !e.canHit() || e.isInvisible() || e.isSpectator()) continue;
-            if (me.squaredDistanceTo(e) > 24 * 24 || !me.canSee(e)) continue;
+            if (me.squaredDistanceTo(e) > 32 * 32) continue;
+            if (!me.canSee(e)) continue;
             Box box = e.getBoundingBox().offset(e.getLerpedPos(f).subtract(new Vec3d(e.getX(), e.getY(), e.getZ())));
             Vec3d nearest = new Vec3d(MathHelper.clamp(eye.x, box.minX, box.maxX),
                     MathHelper.clamp(eye.y, box.minY, box.maxY), MathHelper.clamp(eye.z, box.minZ, box.maxZ));
             boolean canHit = charged && eye.squaredDistanceTo(nearest) <= reach * reach;
-            GizmoDrawing.box(box, DrawStyle.stroked(canHit ? 0xFF22FF55 : 0xFFFFFFFF, canHit ? 3f : 1.5f));
+            outline(box, canHit ? 0xFF22FF55 : 0xFFFFFFFF, canHit ? 0.025 : 0.012);
+            if (canHit) GizmoDrawing.box(box, DrawStyle.filled(0x3022FF55));
+        }
+    }
+
+    private static void outline(Box b, int color, double half) {
+        double[] xs = {b.minX, b.maxX}, ys = {b.minY, b.maxY}, zs = {b.minZ, b.maxZ};
+        for (double y : ys) for (double z : zs) beam(new Vec3d(b.minX, y, z), new Vec3d(b.maxX, y, z), half, color);
+        for (double x : xs) for (double z : zs) beam(new Vec3d(x, b.minY, z), new Vec3d(x, b.maxY, z), half, color);
+        for (double x : xs) for (double y : ys) beam(new Vec3d(x, y, b.minZ), new Vec3d(x, y, b.maxZ), half, color);
+    }
+
+    /** Брусок из двух перекрещенных полос. */
+    private static void beam(Vec3d a, Vec3d b, double half, int color) {
+        Vec3d dir = b.subtract(a).normalize();
+        Vec3d u = dir.crossProduct(Math.abs(dir.y) > 0.9 ? new Vec3d(1, 0, 0) : UP).normalize().multiply(half);
+        Vec3d v = dir.crossProduct(u).normalize().multiply(half);
+        quad(a.add(u), b.add(u), b.subtract(u), a.subtract(u), color);
+        quad(a.add(v), b.add(v), b.subtract(v), a.subtract(v), color);
+    }
+
+    // ---------- круг радиуса удара ----------
+
+    /** Зелёный круг: в радиусе есть цель. Красный: цели нет. */
+    private static void hitRange(MinecraftClient mc, float f) {
+        for (var player : mc.world.getPlayers()) {
+            if (player.isInvisible() || player.isSpectator() || !player.isAlive()) continue;
+            if (player != mc.player && (mc.player.squaredDistanceTo(player) > 32 * 32 || !mc.player.canSee(player))) continue;
+            double reach = player.getEntityInteractionRange();
+            Vec3d eye = player.getEyePos();
+            boolean found = false;
+            for (Entity e : mc.world.getEntities()) {
+                if (e == player || !(e instanceof LivingEntity) || !e.isAlive() || e.isInvisible()) continue;
+                Box b = e.getBoundingBox();
+                Vec3d near = new Vec3d(MathHelper.clamp(eye.x, b.minX, b.maxX),
+                        MathHelper.clamp(eye.y, b.minY, b.maxY), MathHelper.clamp(eye.z, b.minZ, b.maxZ));
+                if (eye.squaredDistanceTo(near) <= reach * reach) {
+                    found = true;
+                    break;
+                }
+            }
+            band(player.getLerpedPos(f).add(0, 0.05, 0), reach - 0.07, reach, found ? 0xC022FF55 : 0xC0FF3030);
+        }
+    }
+
+    // ---------- эффекты неба ----------
+
+    private static Vec3d dome(Vec3d center, double azimuth, double elevation, double radius) {
+        return center.add(Math.cos(azimuth) * Math.cos(elevation) * radius, Math.sin(elevation) * radius,
+                Math.sin(azimuth) * Math.cos(elevation) * radius);
+    }
+
+    /** 1 туманность, 2 северное сияние, 3 галактика, 4 закат, 5 лава. */
+    private static void sky(MinecraftClient mc, float f) {
+        int type = Math.floorMod(Config.I.sky, 6);
+        double time = (Effects.age + f) * 0.02;
+        double radius = Math.max(64, mc.options.getViewDistance().getValue() * 16 * 0.85);
+        Vec3d center = mc.player.getLerpedPos(f).add(0, 1.6, 0);
+        int columns = 36, rows = 9;
+        for (int i = 0; i < columns; i++) {
+            double a = i * Math.PI * 2 / columns, a2 = (i + 1) * Math.PI * 2 / columns;
+            for (int j = 0; j < rows; j++) {
+                double e = Math.toRadians(8 + j * 9), e2 = Math.toRadians(17 + j * 9), k = j / (double) (rows - 1);
+                double n = (Math.sin(a * 3 + time + j * 0.7) + Math.sin(a * 5 - time * 0.7 - j * 1.3) + 2) / 4;
+                int color = switch (type) {
+                    case 1 -> argb((int) (150 * n * n), mix(0x6A1BD8, 0xFF4FA8, (Math.sin(a * 2 + j + time) + 1) / 2));
+                    case 2 -> {
+                        double curtain = Math.pow((Math.sin(a * 9 + Math.sin(a * 3 + time * 2) * 2 + time) + 1) / 2, 3);
+                        yield argb((int) (190 * curtain * Math.max(0, 1 - Math.abs(k - 0.3) * 2.2)), mix(0x20FF90, 0x30A0FF, k));
+                    }
+                    case 3 -> {
+                        double band = Math.max(0, 1 - Math.abs(k - 0.45 - Math.sin(a + 1) * 0.3) * 3);
+                        yield argb((int) (110 + 60 * band), mix(0x05061A, 0x8A6CD8, band * (0.5 + n / 2)));
+                    }
+                    case 4 -> argb((int) (150 * (1 - k * 0.6)), k < 0.5 ? mix(0xFF9A30, 0xFF4F7A, k * 2) : mix(0xFF4F7A, 0x40207A, k * 2 - 1));
+                    default -> argb((int) (60 + 130 * n * n), mix(0x4A0800, 0xFF7A10, n * n));
+                };
+                if ((color >>> 24) < 8) continue;
+                quad(dome(center, a, e, radius), dome(center, a2, e, radius), dome(center, a2, e2, radius), dome(center, a, e2, radius), color);
+            }
+        }
+        if (type == 1 || type == 3) { // звёзды
+            for (int i = 0; i < 140; i++) {
+                double a = i * 2.39996, e = Math.asin(0.15 + 0.83 * ((i * 37 % 140) / 140.0));
+                GizmoDrawing.point(dome(center, a, e, radius * 0.98), 0xFFFFFFFF, i % 7 == 0 ? 4f : 2f);
+            }
         }
     }
 
@@ -113,12 +205,14 @@ public final class Render {
 
         if (c.hat) { // полупрозрачный конус с переливом
             Vec3d brim = base.add(0, p.getHeight() + 0.02, 0);
-            Vec3d top = brim.add(0, 0.32, 0);
-            for (int i = 0; i < 48; i++) {
-                double a = i * Math.PI * 2 / 48, b = (i + 1) * Math.PI * 2 / 48;
+            Vec3d top = brim.add(0, c.hatHeight / 100.0, 0);
+            double radius = c.hatRadius / 100.0;
+            int sides = MathHelper.clamp(c.hatSides, 3, 48);
+            for (int i = 0; i < sides; i++) {
+                double a = i * Math.PI * 2 / sides, b = (i + 1) * Math.PI * 2 / sides;
                 int shade = mix(color, 0xFFFFFF, (Math.sin(a * 2 + time * 0.12) + 1) / 3);
-                quad(around(brim, a, 0.62), around(brim, b, 0.62), top, top, argb(150, shade));
-                GizmoDrawing.line(around(brim, a, 0.62), around(brim, b, 0.62), argb(255, shade), 2.5f);
+                quad(around(brim, a, radius), around(brim, b, radius), top, top, argb(c.hatAlpha, shade));
+                GizmoDrawing.line(around(brim, a, radius), around(brim, b, radius), argb(255, shade), 2.5f);
             }
         }
         if (c.cape) {
@@ -134,13 +228,20 @@ public final class Render {
                 rights[i] = mid.add(right.multiply(half));
             }
             for (int i = 0; i < 9; i++) {
-                int shade = mix(color, 0x101020, i / 11.0);
-                quad(left[i], rights[i], rights[i + 1], left[i + 1], argb(235, shade));
+                if (Math.floorMod(c.capePattern, 7) == 6) {
+                    logoStrip(i, left[i], rights[i], left[i + 1], rights[i + 1], color);
+                } else for (int col = 0; col < 8; col++) {
+                    quad(left[i].lerp(rights[i], col / 8.0), left[i].lerp(rights[i], (col + 1) / 8.0),
+                            left[i + 1].lerp(rights[i + 1], (col + 1) / 8.0), left[i + 1].lerp(rights[i + 1], col / 8.0),
+                            argb(240, capeColor(i, col, color, time)));
+                }
                 GizmoDrawing.line(left[i], left[i + 1], argb(255, 0xFFFFFF), 2f);
                 GizmoDrawing.line(rights[i], rights[i + 1], argb(255, 0xFFFFFF), 2f);
             }
             GizmoDrawing.line(left[9], rights[9], argb(255, 0xFFFFFF), 2f);
         }
+        furry(p, base, forward, right, color, time, f);
+        if (c.wings) wings(base.add(0, p.getHeight() * 0.7, 0).add(forward.multiply(-0.18)), forward, right, color, time);
         if (c.aura && !p.getMainHandStack().isEmpty()) { // светящаяся спираль вокруг оружия
             Vec3d hand = base.add(right.multiply(0.38)).add(forward.multiply(0.2)).add(0, 0.75, 0);
             Vec3d last = null;
@@ -150,6 +251,250 @@ public final class Render {
                         .add(right.multiply(Math.cos(a) * 0.13));
                 if (last != null) GizmoDrawing.line(last, at, argb(255, mix(color, 0xFFFFFF, k)), 2.5f);
                 last = at;
+            }
+        }
+    }
+
+    private static int capeColor(int row, int col, int color, double time) {
+        int dark = 0x101020, white = 0xFFFFFF;
+        return switch (Math.floorMod(Config.I.capePattern, 7)) {
+            case 1 -> col % 3 == 1 ? white : color;                                   // полосы
+            case 2 -> (row + col) % 2 == 0 ? color : dark;                            // шахматы
+            case 3 -> mix(dark, color, (Math.sin(row * 0.9 + col * 0.5 - time * 0.2) + 1) / 2); // волны
+            case 4 -> Math.floorMod(row + Math.abs(col % 4 - 2), 3) == 0 ? white : color; // зигзаг
+            case 5 -> Math.floorMod(row * 5 + col * 3, 11) == 0 ? white : dark;       // звёзды
+            default -> mix(color, dark, row / 11.0);                                  // градиент
+        };
+    }
+
+    // логотип Nedotroga: корона из шипов, буквы NV и ромб
+    private static final String[] LOGO = {
+            "............",
+            ".*...**...*.",
+            ".**..**..**.",
+            ".***.**.***.",
+            ".**********.",
+            "............",
+            "#...#..#...#",
+            "##..#..#...#",
+            "##..#..#...#",
+            "#.#.#..#...#",
+            "#..##...#.#.",
+            "#..##...#.#.",
+            "#...#....#..",
+            "............",
+            ".....**.....",
+            "....****....",
+            ".....**.....",
+            "............"};
+
+    /** Один из девяти отрезков плаща: 2 ряда по 12 пикселей. */
+    private static void logoStrip(int segment, Vec3d topLeft, Vec3d topRight, Vec3d lowLeft, Vec3d lowRight, int color) {
+        for (int half = 0; half < 2; half++) {
+            Vec3d a = topLeft.lerp(lowLeft, half / 2.0), b = topRight.lerp(lowRight, half / 2.0);
+            Vec3d d = topLeft.lerp(lowLeft, (half + 1) / 2.0), e = topRight.lerp(lowRight, (half + 1) / 2.0);
+            String row = LOGO[segment * 2 + half];
+            for (int col = 0; col < 12; col++) {
+                int rgb = switch (row.charAt(col)) {
+                    case '#' -> 0xFFFFFF;
+                    case '*' -> color;
+                    default -> 0x14141C;
+                };
+                quad(a.lerp(b, col / 12.0), a.lerp(b, (col + 1) / 12.0), d.lerp(e, (col + 1) / 12.0), d.lerp(e, col / 12.0),
+                        argb(245, rgb));
+            }
+        }
+    }
+
+    /** Крылья из перьев, плавно машут. */
+    private static void wings(Vec3d root, Vec3d forward, Vec3d right, int color, double time) {
+        double flap = Math.sin(time * 0.18) * 0.35;
+        for (int s = -1; s <= 1; s += 2) {
+            Vec3d out = right.multiply(s * Math.cos(flap)).add(forward.multiply(-0.35 - Math.sin(flap) * 0.5)).normalize();
+            Vec3d start = root.add(right.multiply(s * 0.08));
+            Vec3d elbow = start.add(out.multiply(0.55)).add(0, 0.35, 0);
+            Vec3d tip = start.add(out.multiply(1.25)).add(0, 0.2, 0);
+            for (int i = 0; i < 9; i++) {
+                double k = i / 9.0, n = (i + 1) / 9.0;
+                Vec3d a = k < 0.5 ? start.lerp(elbow, k * 2) : elbow.lerp(tip, k * 2 - 1);
+                Vec3d b = n <= 0.5 ? start.lerp(elbow, n * 2) : elbow.lerp(tip, n * 2 - 1);
+                double length = 0.4 + Math.sin(k * Math.PI * 0.8) * 0.35 + k * 0.2;
+                Vec3d end = a.lerp(b, 0.7).add(out.multiply(k * 0.25)).add(0, -length, 0);
+                int shade = mix(color, 0xFFFFFF, k * 0.7);
+                quad(a, b, end, end, argb(210, shade));
+                GizmoDrawing.line(a, end, argb(255, 0xFFFFFF), 1.5f);
+            }
+            beam(start, elbow, 0.025, argb(255, color));
+            beam(elbow, tip, 0.018, argb(255, color));
+        }
+    }
+
+    // ---------- ауры при ударе ----------
+
+    private static void hitAura(Effects.Hit hit, float f) {
+        Entity e = hit.entity;
+        double k = Math.min(1, (hit.t + f) / Effects.HIT);
+        Vec3d base = e.getLerpedPos(f);
+        double r = e.getBoundingBox().getLengthX() * 0.8, h = e.getHeight();
+        int color = Effects.color(), alpha = (int) (230 * (1 - k));
+        if (hit.style == 1) { // три кольца разлетаются
+            for (int i = 0; i < 3; i++) {
+                double size = r + k * (0.5 + i * 0.25);
+                band(base.add(0, h * (0.2 + i * 0.3), 0), size, size + 0.07, argb(alpha, color));
+            }
+        } else if (hit.style == 2) { // двойная спираль вверх
+            for (int s = 0; s < 2; s++) {
+                for (int i = 0; i < 18; i++) {
+                    double u = i / 18.0, v = (i + 1) / 18.0;
+                    double a = u * Math.PI * 3 + s * Math.PI + k * 6, b = v * Math.PI * 3 + s * Math.PI + k * 6;
+                    beam(around(base.add(0, u * h * (0.4 + k), 0), a, r), around(base.add(0, v * h * (0.4 + k), 0), b, r),
+                            0.025, argb(alpha, mix(color, 0xFFFFFF, u)));
+                }
+            }
+        } else { // звезда из лучей
+            Vec3d center = base.add(0, h / 2, 0);
+            for (int i = 0; i < 14; i++) {
+                double y = 1 - 2 * (i + 0.5) / 14, flat = Math.sqrt(1 - y * y), a = i * 2.39996;
+                Vec3d dir = new Vec3d(Math.cos(a) * flat, y, Math.sin(a) * flat);
+                beam(center.add(dir.multiply(r + k)), center.add(dir.multiply(r + k * 1.8 + 0.35)),
+                        0.03 * (1 - k) + 0.008, argb(alpha, mix(color, 0xFFFFFF, 0.4)));
+            }
+        }
+    }
+
+    // ---------- взрыв ----------
+
+    private static void sphere(Vec3d center, double radius, int color) {
+        for (int i = 0; i < 8; i++) {
+            double lat1 = -Math.PI / 2 + i * Math.PI / 8, lat2 = lat1 + Math.PI / 8;
+            Vec3d low = center.add(0, Math.sin(lat1) * radius, 0), high = center.add(0, Math.sin(lat2) * radius, 0);
+            for (int j = 0; j < 12; j++) {
+                double a = j * Math.PI / 6, b = a + Math.PI / 6;
+                quad(around(low, a, Math.cos(lat1) * radius), around(low, b, Math.cos(lat1) * radius),
+                        around(high, b, Math.cos(lat2) * radius), around(high, a, Math.cos(lat2) * radius), color);
+            }
+        }
+    }
+
+    private static void blast(Effects.Blast blast, float f) {
+        double t = blast.t + f, k = Math.min(1, t / Effects.BLAST);
+        Vec3d c = blast.center;
+        double grow = 1 - Math.pow(1 - Math.min(1, k * 2.2), 3);
+        double fade = Math.max(0, 1 - k * 1.7);
+        if (fade > 0) { // огненный шар в три слоя
+            sphere(c, 0.4 + grow * 1.4, argb((int) (230 * fade), 0xFFF3B0));
+            sphere(c, 0.6 + grow * 2.4, argb((int) (150 * fade), 0xFF8A1E));
+            sphere(c, 0.8 + grow * 3.4, argb((int) (80 * fade), 0xD8341A));
+            beam(c, c.add(0, 4 + grow * 14, 0), 0.5 * fade, argb((int) (160 * fade), 0xFFD070));
+        }
+        for (int i = 0; i < 3; i++) { // ударные волны
+            double w = k * 1.6 - i * 0.18;
+            if (w <= 0 || w >= 1) continue;
+            double radius = w * (9 + i * 2);
+            band(c.add(0, i * 0.4 - 0.4, 0), radius * 0.86, radius, argb((int) (200 * (1 - w)), i == 1 ? 0xFFFFFF : 0xFF9A30));
+        }
+        for (int i = 0; i < blast.debris.length; i++) { // горящие обломки
+            Vec3d v = blast.debris[i];
+            Vec3d now = c.add(v.multiply(t * 0.8)).add(0, -0.012 * t * t, 0);
+            Vec3d before = c.add(v.multiply((t - 1.5) * 0.8)).add(0, -0.012 * (t - 1.5) * (t - 1.5), 0);
+            beam(before, now, 0.09 * (1 - k) + 0.02, argb(255, i % 3 == 0 ? 0xFFD23D : i % 3 == 1 ? 0xFF6A1E : 0x3A3030));
+        }
+    }
+
+    // ---------- фурри ----------
+
+    private static void furry(LivingEntity p, Vec3d base, Vec3d forward, Vec3d right, int color, double time, float f) {
+        Config c = Config.I;
+        double scale = p.getHeight() / 1.8; // чтобы всё опускалось при приседании
+        int ears = Math.floorMod(c.ears, 5), tail = Math.floorMod(c.tail, 5);
+        if (ears != 0 || c.whiskers) {
+            double yaw = Math.toRadians(MathHelper.lerpAngleDegrees(f, p.lastHeadYaw, p.headYaw));
+            double pitch = Math.toRadians(p.getPitch(f));
+            Vec3d side = new Vec3d(-Math.cos(yaw), 0, -Math.sin(yaw));
+            Vec3d look = new Vec3d(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+            Vec3d up = side.crossProduct(look).normalize();
+            if (up.y < 0) up = up.multiply(-1);
+            Vec3d neck = base.add(0, 1.4 * scale, 0);
+            if (ears != 0) ears(ears, neck.add(up.multiply(0.47)), side, up, look, color);
+            if (c.whiskers) {
+                Vec3d nose = neck.add(up.multiply(0.15)).add(look.multiply(0.27));
+                quad(nose.add(side.multiply(-0.035)), nose.add(side.multiply(0.035)),
+                        nose.add(up.multiply(-0.04)), nose.add(up.multiply(-0.04)), argb(255, 0xFF7FA0));
+                for (int s = -1; s <= 1; s += 2) {
+                    for (int i = -1; i <= 1; i++) {
+                        Vec3d start = nose.add(side.multiply(s * 0.07)).add(up.multiply(i * 0.025));
+                        GizmoDrawing.line(start, start.add(side.multiply(s * 0.27)).add(up.multiply(i * 0.06)), argb(255, 0xFFFFFF), 1.5f);
+                    }
+                }
+            }
+        }
+        if (tail != 0) tail(tail, base.add(0, 0.76 * scale, 0).add(forward.multiply(-0.15)), forward, right, color, time);
+    }
+
+    /** 1 кошачьи, 2 лисьи, 3 заячьи, 4 волчьи. */
+    private static void ears(int type, Vec3d top, Vec3d side, Vec3d up, Vec3d look, int color) {
+        double width = type == 3 ? 0.1 : type == 2 ? 0.2 : 0.16;
+        double height = type == 3 ? 0.46 : type == 2 ? 0.27 : type == 4 ? 0.24 : 0.18;
+        int tipColor = type == 2 ? 0x201818 : type == 4 ? mix(color, 0x000000, 0.5) : color;
+        for (int s = -1; s <= 1; s += 2) {
+            Vec3d mid = top.add(side.multiply(s * 0.15));
+            Vec3d left = mid.add(side.multiply(-width / 2)), right = mid.add(side.multiply(width / 2));
+            Vec3d tip = mid.add(up.multiply(height)).add(side.multiply(s * (type == 3 ? 0.04 : 0.07)));
+            Vec3d back = mid.add(look.multiply(-0.09));
+            Vec3d half1 = left.lerp(tip, 0.65), half2 = right.lerp(tip, 0.65);
+            // перед и бока уха
+            quad(left, right, half2, half1, argb(255, color));
+            quad(half1, half2, tip, tip, argb(255, tipColor));
+            quad(left, back, tip, tip, argb(255, mix(color, 0x000000, 0.25)));
+            quad(right, back, tip, tip, argb(255, mix(color, 0x000000, 0.25)));
+            // розовая серединка
+            Vec3d lift = look.multiply(0.008);
+            quad(left.lerp(right, 0.22).add(lift), left.lerp(right, 0.78).add(lift),
+                    mid.lerp(tip, 0.68).add(lift), mid.lerp(tip, 0.68).add(lift), argb(255, 0xFFB0C4));
+        }
+    }
+
+    /** 1 кошачий, 2 лисий, 3 волчий, 4 заячий. */
+    private static void tail(int type, Vec3d root, Vec3d forward, Vec3d right, int color, double time) {
+        if (type == 4) {
+            sphere(root.add(forward.multiply(-0.12)), 0.14, argb(255, mix(color, 0xFFFFFF, 0.75)));
+            return;
+        }
+        int parts = 12;
+        Vec3d[] points = new Vec3d[parts + 1];
+        double[] radius = new double[parts + 1];
+        for (int i = 0; i <= parts; i++) {
+            double k = i / (double) parts;
+            double sway = Math.sin(time * 0.16 - k * 2.4) * 0.28 * k;
+            double lift = type == 1 ? -0.35 * k + 0.85 * k * k : -0.5 * k + 0.4 * k * k;
+            points[i] = root.add(forward.multiply(-k * (type == 1 ? 0.65 : 0.85))).add(right.multiply(sway)).add(0, lift, 0);
+            radius[i] = type == 1 ? 0.045 : 0.05 + Math.sin(Math.min(1, k * 1.08) * Math.PI) * (type == 2 ? 0.16 : 0.12);
+        }
+        for (int i = 0; i < parts; i++) {
+            boolean tip = i >= parts - 3;
+            int base = type == 2 && tip ? 0xFFFFFF : type == 3 && tip ? mix(color, 0xFFFFFF, 0.6)
+                    : type == 1 && i % 3 == 2 ? mix(color, 0x000000, 0.3) : color;
+            for (int j = 0; j < 8; j++) {
+                double a = j * Math.PI / 4, b = a + Math.PI / 4;
+                int shade = mix(base, 0x000000, 0.35 * (1 - (Math.sin(a + Math.PI / 8) + 1) / 2));
+                quad(ringPoint(points[i], right, radius[i], a), ringPoint(points[i], right, radius[i], b),
+                        ringPoint(points[i + 1], right, radius[i + 1], b), ringPoint(points[i + 1], right, radius[i + 1], a),
+                        argb(255, shade));
+            }
+        }
+    }
+
+    private static Vec3d ringPoint(Vec3d center, Vec3d right, double radius, double angle) {
+        return center.add(right.multiply(Math.cos(angle) * radius)).add(0, Math.sin(angle) * radius, 0);
+    }
+
+    private static void paws() {
+        for (Effects.Paw paw : Effects.PAWS) {
+            int color = argb(220 * (60 - paw.t) / 60, Effects.color());
+            Vec3d side = new Vec3d(-paw.forward.z, 0, paw.forward.x);
+            band(paw.center, 0, 0.09, color); // подушечка
+            for (int i = -1; i <= 1; i++) { // пальчики
+                band(paw.center.add(paw.forward.multiply(i == 0 ? 0.16 : 0.13)).add(side.multiply(i * 0.09)), 0, 0.038, color);
             }
         }
     }

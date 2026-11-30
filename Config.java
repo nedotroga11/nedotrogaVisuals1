@@ -17,7 +17,22 @@ public class Config {
 
     public boolean hud = true, killEffect = true, hitbox = true, hat = false, cape = false,
             aura = false, trail = false, sprint = false, durabilityWarn = true, deathPoint = true,
-            jumpCircle = false, targetRing = true;
+            jumpCircle = false, targetRing = true,
+            wings = false, blur = false;
+    public boolean crosshair = false, pvpHelper = false, fullbright = false, fpsBoost = false, hudMinimal = true;
+    public int hitParticle = 1, critParticle = 4, crossStyle = 3, crossColor = 2, crossSize = 4, crossGap = 2, crossWidth = 1;
+    public Map<String, Boolean> hudHidden = new HashMap<>();
+    public Map<String, Integer> hudColors = new HashMap<>();
+    public int[] saved; // настройки графики до FPS Boost
+    public int ears = 0, tail = 0;
+    public boolean whiskers = false, paws = false;
+    public boolean social = false, hotkeys = false, island = true, hitRange = false, animations = true,
+            inventory = false, quickLoot = true;
+    public int sky = 0;
+    public java.util.List<String> friends = new java.util.ArrayList<>();
+    public int capePattern = 0, hitAura = 4, hudColor = 4, gpsColor = 2;
+    public int hatRadius = 62, hatHeight = 32, hatAlpha = 150, hatSides = 48;
+    public int aspect = 0, aspectCustom = 160, zoom = 4, blurStrength = 50;
     public Map<String, int[]> hudPos = new HashMap<>();
     public int weather = 0;                 // 0 сервер, 1 ясно, 2 дождь, 3 гроза, 4 снег
     public int cosmeticColor = 0;
@@ -35,6 +50,9 @@ public class Config {
                 if (c != null) I = c;
                 if (I.binds == null) I.binds = new HashMap<>();
                 if (I.hudPos == null) I.hudPos = new HashMap<>();
+                if (I.friends == null) I.friends = new java.util.ArrayList<>();
+                if (I.hudHidden == null) I.hudHidden = new HashMap<>();
+                if (I.hudColors == null) I.hudColors = new HashMap<>();
             }
         } catch (Exception e) {
             System.err.println("[NV] Не удалось прочитать конфиг: " + e);

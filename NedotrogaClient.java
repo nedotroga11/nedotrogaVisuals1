@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
@@ -21,22 +22,58 @@ import java.util.Set;
 
 public class NedotrogaClient implements ClientModInitializer {
     private static KeyBinding menuKey;
+    public static KeyBinding zoomKey;
     private final Set<Integer> held = new HashSet<>();
     private boolean wasDead, sprintForced, durabilityWarned;
 
     @Override
     public void onInitializeClient() {
         Config.load();
+        Weapons.register();
+        Extra.register();
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("nedotroga_nv", "main"));
         menuKey = KeyBindingHelper.registerKeyBinding(
                 new KeyBinding("key.nedotroga_nv.menu", GLFW.GLFW_KEY_RIGHT_SHIFT, category));
 
+        zoomKey = KeyBindingHelper.registerKeyBinding(
+                new KeyBinding("key.nedotroga_nv.zoom", GLFW.GLFW_KEY_C, category));
+
+        HudElementRegistry.addFirst(Identifier.of("nedotroga_nv", "blur"), Hud::blur);
         HudElementRegistry.addLast(Identifier.of("nedotroga_nv", "hud"), Hud::render);
 
-        WorldRenderEvents.END_EXTRACTION.register(context -> Render.frame());
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> Render.frame());
+
+        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original -> (context, counter) -> {
+            if (Config.I.crosshair) Pvp.crosshair(context);
+            else original.render(context, counter);
+        });
+
+        HudElementRegistry.replaceElement(VanillaHudElements.CHAT, original -> (context, counter) -> {
+            boolean open = MinecraftClient.getInstance().currentScreen instanceof net.minecraft.client.gui.screen.ChatScreen;
+            context.getMatrices().pushMatrix();
+            context.getMatrices().translate(Extra.chatOffset(open), 0f);
+            original.render(context, counter);
+            context.getMatrices().popMatrix();
+        });
+        HudElementRegistry.replaceElement(VanillaHudElements.PLAYER_LIST, original -> (context, counter) -> {
+            context.getMatrices().pushMatrix();
+            context.getMatrices().translate(0f, Extra.tabOffset(MinecraftClient.getInstance().options.playerListKey.isPressed()));
+            original.render(context, counter);
+            context.getMatrices().popMatrix();
+        });
+        HudElementRegistry.replaceElement(VanillaHudElements.HOTBAR, original -> (context, counter) -> {
+            var player = MinecraftClient.getInstance().player;
+            context.getMatrices().pushMatrix();
+            if (player != null) context.getMatrices().translate(0f, Extra.hotbarOffset(player.getInventory().getSelectedSlot()));
+            original.render(context, counter);
+            context.getMatrices().popMatrix();
+        });
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
-            if (player == MinecraftClient.getInstance().player) Effects.attacked(entity);
+            if (player == MinecraftClient.getInstance().player) {
+                Pvp.attacked(entity);
+                Effects.attacked(entity);
+            }
             return ActionResult.PASS;
         });
 
@@ -90,6 +127,8 @@ public class NedotrogaClient implements ClientModInitializer {
         if (c.durabilityWarn && low && !durabilityWarned) say("§cОружие/инструмент скоро сломается!");
         durabilityWarned = low;
 
+        Extra.tick(mc);
+        Pvp.tick(mc);
         Effects.tick(mc);
     }
 }

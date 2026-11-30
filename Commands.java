@@ -15,13 +15,27 @@ public final class Commands {
             case ".help" -> {
                 NedotrogaClient.say(".bind <клавиша> <модуль> | .bind remove <модуль> | .bind list");
                 NedotrogaClient.say(".gps <x> <z> | .gps here | .gps off");
-                NedotrogaClient.say(".toggle <модуль> | .coords | .hud reset | T + мышь: двигать HUD");
+                NedotrogaClient.say(".toggle <модуль> | .coords | .hud reset | T + мышь: двигать HUD | .friend add <ник>");
                 NedotrogaClient.say("Модули: " + String.join(", ", Modules.NAMES));
             }
             case ".hud" -> {
                 Config.I.hudPos.clear();
                 Config.save();
                 NedotrogaClient.say("Позиции HUD сброшены");
+            }
+            case ".friend" -> {
+                Config c = Config.I;
+                if (a.length == 3 && a[1].equals("add")) {
+                    if (!c.friends.contains(a[2])) c.friends.add(a[2]);
+                    Config.save();
+                    NedotrogaClient.say("Друг добавлен: " + a[2]);
+                } else if (a.length == 3 && a[1].equals("remove")) {
+                    c.friends.remove(a[2]);
+                    Config.save();
+                    NedotrogaClient.say("Друг удалён: " + a[2]);
+                } else {
+                    NedotrogaClient.say("Друзья: " + String.join(", ", c.friends) + " (.friend add|remove <ник>)");
+                }
             }
             case ".toggle" -> NedotrogaClient.say(a.length > 1 ? Modules.toggle(a[1]) : ".toggle <модуль>");
             case ".bind" -> bind(a);
