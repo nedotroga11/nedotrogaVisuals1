@@ -21,8 +21,8 @@ import java.util.List;
 
 /** HUD. Открой чат (T) и перетаскивай элементы мышью. Вид настраивается в меню. */
 public final class Hud {
-    public static final String[] IDS = {"main", "coords", "armor", "cps", "target", "effects", "combo", "pvp", "gps", "hotkeys", "social", "inventory"};
-    public static final String[] NAMES = {"Название", "Координаты", "Броня", "CPS", "Цель", "Эффекты", "Серия ударов", "PvP-помощник", "GPS", "Горячие клавиши", "Игроки рядом", "Инвентарь"};
+    public static final String[] IDS = {"main", "coords", "armor", "cps", "target", "effects", "combo", "gps", "hotkeys", "social", "inventory", "keys"};
+    public static final String[] NAMES = {"Название", "Координаты", "Броня", "CPS", "Цель", "Эффекты", "Серия ударов", "GPS", "Горячие клавиши", "Игроки рядом", "Инвентарь", "Клавиши WASD"};
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final int WHITE = 0xFFFFFFFF;
     private static String dragging;
@@ -31,12 +31,6 @@ public final class Hud {
     private static final Deque<Long> LEFT = new ArrayDeque<>(), RIGHT = new ArrayDeque<>();
 
     private Hud() {}
-
-    /** Рисуется первым, чтобы размывать только мир. */
-    public static void blur(DrawContext g, RenderTickCounter counter) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.player != null && Screens.updateBlur(mc)) g.applyBlur();
-    }
 
     private static void countClicks(MinecraftClient mc) {
         long now = System.currentTimeMillis(), handle = mc.getWindow().getHandle();
@@ -88,14 +82,6 @@ public final class Hud {
             int combo = Pvp.combo();
             if (combo > 0 || edit) text(g, mc, "combo", midX - 30, midY + 30, "Серия: " + combo);
 
-            if (Config.I.pvpHelper && (mc.targetedEntity instanceof LivingEntity || edit)) {
-                String info = "Цель";
-                if (mc.targetedEntity != null) {
-                    info = String.format("%.1f м", p.distanceTo(mc.targetedEntity)) + (Pvp.ready(mc) ? "  БЕЙ!" : "  ждать");
-                }
-                if (p.getHealth() < p.getMaxHealth() * 0.35f) info += "  МАЛО HP";
-                text(g, mc, "pvp", midX - 40, midY - 30, info);
-            }
         }
 
         if (Config.I.gpsOn || edit) {
@@ -111,6 +97,7 @@ public final class Hud {
         if (Config.I.social) list(g, mc, "social", w - 120, 200, "Игроки рядом", Extra.nearby(mc));
         if (Config.I.inventory) inventory(g, mc, 6, height - 80);
         if (Config.I.island) island(g, mc);
+        if (Config.I.keystrokes) keys(g, mc, 6, height - 150);
         wasDown = down;
     }
 
@@ -145,6 +132,24 @@ public final class Hud {
             }
         }
         g.drawTextWithShadow(mc.textRenderer, "Свободно: " + free + "/27", pos[0] + 7, pos[1] + 3, accent("inventory"));
+    }
+
+    /** Нажатые клавиши движения и прыжка. */
+    private static void keys(DrawContext g, MinecraftClient mc, int defX, int defY) {
+        if (!shown("keys")) return;
+        int[] pos = place(g, mc, "keys", defX, defY, 62, 56);
+        var o = mc.options;
+        key(g, mc, "W", pos[0] + 21, pos[1], 20, o.forwardKey.isPressed());
+        key(g, mc, "A", pos[0], pos[1] + 21, 20, o.leftKey.isPressed());
+        key(g, mc, "S", pos[0] + 21, pos[1] + 21, 20, o.backKey.isPressed());
+        key(g, mc, "D", pos[0] + 42, pos[1] + 21, 20, o.rightKey.isPressed());
+        key(g, mc, "ПРОБЕЛ", pos[0], pos[1] + 42, 62, o.jumpKey.isPressed());
+    }
+
+    private static void key(DrawContext g, MinecraftClient mc, String name, int x, int y, int w, boolean pressed) {
+        int h = name.length() > 1 ? 14 : 20;
+        g.fill(x, y, x + w, y + h, pressed ? accent("keys") : 0x80000000);
+        g.drawCenteredTextWithShadow(mc.textRenderer, name, x + w / 2, y + (h - 8) / 2, WHITE);
     }
 
     private static final String[] QUICK = {"hud", "hitbox", "fullbright", "fpsboost"};

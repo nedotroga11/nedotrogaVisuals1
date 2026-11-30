@@ -197,8 +197,8 @@ public final class Effects {
             sound(mc, new Vec3d(p.getX(), p.getY(), p.getZ()), SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 1f, 0.8f);
         }
         if (mode == 4) {
-            for (int i = 0; i < 25; i++) {
-                mc.world.addParticleClient(ParticleTypes.SNOWFLAKE, false, false,
+            for (int i = 0; i < 70; i++) {
+                mc.world.addParticleClient(ParticleTypes.SNOWFLAKE, true, true,
                         p.getX() + RANDOM.nextDouble() * 24 - 12, p.getY() + 3 + RANDOM.nextDouble() * 7,
                         p.getZ() + RANDOM.nextDouble() * 24 - 12, 0, -0.08, 0);
             }

@@ -20,12 +20,12 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = "UTF-8"
 }
 
-// мечи лежат в корне репозитория и вшиваются в .jar как отключаемый встроенный пакет
+// эти файлы больше не нужны; если они остались в репозитории, сборка их пропустит
+sourceSets.main.java.exclude('**/Weapons.java', '**/GameOptionsMixin.java')
+
+// шрифт меню (Open Sans, лицензия OFL) тоже лежит в корне репозитория
 processResources {
-    from(files('pack.mcmeta')) {
-        into 'resourcepacks/weapons'
-    }
-    from(files('netherite_sword.json', 'diamond_sword.json', 'iron_sword.json', 'golden_sword.json')) {
-        into 'resourcepacks/weapons/assets/minecraft/models/item'
+    from(files('ui.ttf', 'ui.json', 'OFL.txt')) {
+        into 'assets/nedotroga_nv/font'
     }
 }

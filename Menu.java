@@ -7,13 +7,18 @@ import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.input.KeyInput;
+import net.minecraft.text.Style;
+import net.minecraft.text.StyleSpriteSource;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -78,16 +83,12 @@ public class Menu extends Screen {
             }));
         }
         tabs.add(new Tab("Элементы", elements));
-        tabs.add(new Tab("PvP", List.of(
-                module("PvP-помощник", "pvp", () -> c.pvpHelper),
-                module("Свой прицел", "crosshair", () -> c.crosshair),
-                choice("Вид прицела", () -> Pvp.CROSSHAIRS[Math.floorMod(c.crossStyle, 5)], () -> c.crossStyle = Math.floorMod(c.crossStyle + 1, 5)),
-                color("Цвет прицела", () -> c.crossColor, v -> c.crossColor = v),
-                slider("Прицел: длина", () -> c.crossSize, v -> c.crossSize = v, 1, 12),
-                slider("Прицел: зазор", () -> c.crossGap, v -> c.crossGap = v, 0, 10),
-                slider("Прицел: толщина", () -> c.crossWidth, v -> c.crossWidth = v, 1, 4),
+        tabs.add(new Tab("Бой", List.of(
                 choice("Частицы при ударе", () -> Pvp.PARTICLES[Math.floorMod(c.hitParticle, 9)], () -> c.hitParticle = Math.floorMod(c.hitParticle + 1, 9)),
                 choice("Частицы при крите", () -> Pvp.PARTICLES[Math.floorMod(c.critParticle, 9)], () -> c.critParticle = Math.floorMod(c.critParticle + 1, 9)),
+                choice("Звук удара", () -> Ambient.SOUNDS[Math.floorMod(c.hitSound, 4)], () -> c.hitSound = Math.floorMod(c.hitSound + 1, 4)),
+                toggle("Target ESP: призраки", () -> c.ghostTarget, () -> c.ghostTarget = !c.ghostTarget),
+                toggle("Следы снарядов", () -> c.projectileTrail, () -> c.projectileTrail = !c.projectileTrail),
                 module("Full Bright", "fullbright", () -> c.fullbright))));
         tabs.add(new Tab("Эффекты", List.of(
                 module("KillEffect «Шахед»", "killeffect", () -> c.killEffect),
@@ -96,7 +97,6 @@ public class Menu extends Screen {
                 module("Кольцо на цели", "targetring", () -> c.targetRing),
                 module("Круги при прыжке", "jumpcircle", () -> c.jumpCircle))));
         tabs.add(new Tab("Косметика", List.of(
-                toggle("3D-модели мечей", Weapons::enabled, Weapons::toggle),
                 module("Конус (шляпа)", "hat", () -> c.hat),
                 module("Плащ", "cape", () -> c.cape),
                 choice("Узор плаща", () -> PATTERNS[Math.floorMod(c.capePattern, 7)], () -> c.capePattern = Math.floorMod(c.capePattern + 1, 7)),
@@ -119,9 +119,7 @@ public class Menu extends Screen {
                     c.aspectCustom = v;
                     c.aspect = 4;
                 }, 100, 250),
-                slider("Zoom (клавиша C)", () -> c.zoom, v -> c.zoom = v, 2, 10),
-                module("Размытие при повороте", "blur", () -> c.blur),
-                slider("Сила размытия", () -> c.blurStrength, v -> c.blurStrength = v, 10, 100))));
+                slider("Zoom (клавиша C)", () -> c.zoom, v -> c.zoom = v, 2, 10))));
         tabs.add(new Tab("Руки", List.of(
                 slider("Рука: X", () -> c.handX, v -> c.handX = v, -100, 100),
                 slider("Рука: Y", () -> c.handY, v -> c.handY = v, -100, 100),
@@ -142,9 +140,11 @@ public class Menu extends Screen {
                 module("Inventory HUD", "inventory", () -> c.inventory),
                 module("Hit Range: круг удара", "hitrange", () -> c.hitRange),
                 module("Анимации интерфейса", "animations", () -> c.animations),
-                choice("Небо (шейдер-эффект)", () -> SKIES[Math.floorMod(c.sky, 6)], () -> c.sky = Math.floorMod(c.sky + 1, 6)),
-                module("Быстрый лут Ctrl+ПКМ", "quickloot", () -> c.quickLoot))));
+                choice("Небо", () -> SKIES[Math.floorMod(c.sky, 6)], () -> c.sky = Math.floorMod(c.sky + 1, 6)),
+                toggle("Клавиши WASD на экране", () -> c.keystrokes, () -> c.keystrokes = !c.keystrokes))));
         tabs.add(new Tab("Мир", List.of(
+                choice("Время суток", () -> Ambient.TIMES[Math.floorMod(c.time, 5)], () -> c.time = Math.floorMod(c.time + 1, 5)),
+                choice("Частицы вокруг", () -> Ambient.PARTICLES[Math.floorMod(c.ambient, 5)], () -> c.ambient = Math.floorMod(c.ambient + 1, 5)),
                 choice("Погода", () -> WEATHER[Math.floorMod(c.weather, 5)], () -> c.weather = Math.floorMod(c.weather + 1, 5)),
                 module("FPS Boost", "fpsboost", () -> c.fpsBoost),
                 choice("Слабый ПК", () -> "применить", () -> Optimizer.apply(false)),
@@ -160,7 +160,8 @@ public class Menu extends Screen {
             query = text;
             scroll = 0;
         });
-        addDrawableChild(search);
+        addDrawableChild(search); // принимает ввод, а рисуем поле сами
+        setInitialFocus(search);
     }
 
     /** Пункты текущего раздела или результаты поиска по всем разделам. */
@@ -221,59 +222,155 @@ public class Menu extends Screen {
     private int visible() { return (H - 42) / ROW; }
     private int rowWidth() { return W - SIDE - 20; }
 
-    private static void round(DrawContext g, int x, int y, int w, int h, int color) {
-        g.fill(x + 2, y, x + w - 2, y + h, color);
-        g.fill(x, y + 2, x + 2, y + h - 2, color);
-        g.fill(x + w - 2, y + 2, x + w, y + h - 2, color);
+    // ---------- плавность и свой шрифт ----------
+
+    private static final Style FONT = Style.EMPTY.withFont(new StyleSpriteSource.Font(Identifier.of("nedotroga_nv", "ui")));
+    private final Map<Option, Float> knobs = new HashMap<>();
+    private final Map<Option, Float> hovers = new HashMap<>();
+    private float open, tabY = -1, scrollNow, step, fade = 1f;
+    private long lastFrame;
+
+    private static Text styled(String text) {
+        return Text.literal(text).setStyle(FONT);
+    }
+
+    private int textWidth(String text) {
+        return textRenderer.getWidth(styled(text));
+    }
+
+    private void text(DrawContext g, String text, int x, int y, int color) {
+        g.drawText(textRenderer, styled(text), x, y, faded(color), false);
+    }
+
+    private int faded(int color) {
+        int alpha = Math.max(5, (int) ((color >>> 24) * fade));
+        return (alpha << 24) | (color & 0xFFFFFF);
+    }
+
+    private static int blend(int a, int b, float k) {
+        int result = 0;
+        for (int shift = 0; shift <= 24; shift += 8) {
+            int from = (a >>> shift) & 255, to = (b >>> shift) & 255;
+            result |= (from + (int) ((to - from) * k)) << shift;
+        }
+        return result;
+    }
+
+    /** Приближает значение к цели независимо от FPS. */
+    private float ease(float now, float target) {
+        return now + (target - now) * step;
+    }
+
+    /** Скруглённый прямоугольник в настоящих пикселях экрана, со сглаженными краями. */
+    private void round(DrawContext g, float x, float y, float w, float h, float radius, int color) {
+        int scale = Math.max(1, client.getWindow().getScaleFactor());
+        int pw = Math.round(w * scale), ph = Math.round(h * scale);
+        if (pw <= 0 || ph <= 0) return;
+        int r = Math.min(Math.round(radius * scale), Math.min(pw, ph) / 2);
+        int c = faded(color), alpha = c >>> 24;
+        g.getMatrices().pushMatrix();
+        g.getMatrices().translate(x, y);
+        g.getMatrices().scale(1f / scale, 1f / scale);
+        g.fill(0, r, pw, ph - r, c);
+        for (int row = 0; row < r; row++) {
+            double dy = r - row - 0.5;
+            double inset = r - Math.sqrt(r * r - dy * dy);
+            int whole = (int) inset;
+            int edge = ((int) (alpha * (1 - (inset - whole))) << 24) | (c & 0xFFFFFF);
+            for (int line : new int[]{row, ph - 1 - row}) {
+                g.fill(whole, line, whole + 1, line + 1, edge);
+                g.fill(whole + 1, line, pw - whole - 1, line + 1, c);
+                g.fill(pw - whole - 1, line, pw - whole, line + 1, edge);
+            }
+        }
+        g.getMatrices().popMatrix();
     }
 
     @Override
     public void renderBackground(DrawContext g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, width, height, 0x70000000);
+        g.fill(0, 0, width, height, (int) (0x80 * open) << 24);
     }
 
     @Override
     public void render(DrawContext g, int mouseX, int mouseY, float delta) {
+        long now = System.nanoTime();
+        float seconds = lastFrame == 0 ? 0.016f : Math.min(0.05f, (now - lastFrame) / 1e9f);
+        lastFrame = now;
+        step = 1 - (float) Math.exp(-seconds * 16);
+        open = Math.min(1f, open + seconds * 5);
+        float smooth = 1 - (1 - open) * (1 - open) * (1 - open);
+        fade = smooth;
+
+        // окно мягко «выплывает» из центра
+        g.getMatrices().pushMatrix();
+        g.getMatrices().translate(width / 2f, height / 2f);
+        g.getMatrices().scale(0.9f + 0.1f * smooth, 0.9f + 0.1f * smooth);
+        g.getMatrices().translate(-width / 2f, -height / 2f);
+
         int x = left(), y = top();
-        round(g, x, y, W, H, BG);
-        round(g, x, y, SIDE, H, SIDEBAR);
-        g.drawTextWithShadow(textRenderer, "NEDOTROGA", x + 10, y + 10, ACCENT);
-        g.drawTextWithShadow(textRenderer, "Visuals-NV", x + 10, y + 21, GRAY);
+        round(g, x, y, W, H, 10, BG);
+        round(g, x + 4, y + 4, SIDE - 6, H - 8, 8, SIDEBAR);
+        text(g, "NEDOTROGA", x + 12, y + 9, ACCENT);
+        text(g, "Visuals-NV", x + 12, y + 20, GRAY);
+
+        float wantedTab = y + 34 + tab * 20;
+        tabY = tabY < 0 ? wantedTab : ease(tabY, wantedTab);
+        round(g, x + 8, tabY, SIDE - 14, 17, 5, HOVER);
+        round(g, x + 10, tabY + 4, 2, 9, 1, ACCENT);
         for (int i = 0; i < tabs.size(); i++) {
-            int ty = y + 34 + i * 20;
-            if (i == tab) {
-                round(g, x + 6, ty, SIDE - 12, 17, HOVER);
-                g.fill(x + 6, ty + 3, x + 8, ty + 15, ACCENT);
-            }
-            g.drawTextWithShadow(textRenderer, tabs.get(i).name(), x + 14, ty + 5, i == tab ? WHITE : GRAY);
+            text(g, tabs.get(i).name(), x + 17, y + 37 + i * 20, i == tab ? WHITE : GRAY);
         }
-        g.drawTextWithShadow(textRenderer, query.isBlank() ? tabs.get(tab).name() : "Найдено", listX(), y + 14, WHITE);
+        text(g, query.isBlank() ? tabs.get(tab).name() : "Найдено", listX(), y + 12, WHITE);
+
+        // поле поиска
+        int sx = left() + W - 142, sy = top() + 8;
+        round(g, sx, sy, 132, 18, 7, search.isFocused() ? HOVER : CARD);
+        String typed = query.length() > 22 ? query.substring(query.length() - 22) : query;
+        boolean cursor = search.isFocused() && (System.currentTimeMillis() / 500) % 2 == 0;
+        text(g, query.isEmpty() && !search.isFocused() ? "Поиск..." : typed + (cursor ? "|" : ""), sx + 8, sy + 4,
+                query.isEmpty() ? GRAY : WHITE);
 
         List<Option> options = shown();
-        for (int i = scroll; i < Math.min(options.size(), scroll + visible()); i++) {
-            Option o = options.get(i);
-            int rx = listX(), ry = listY() + (i - scroll) * ROW, rw = rowWidth();
-            boolean over = mouseX >= rx && mouseX < rx + rw && mouseY >= ry && mouseY < ry + ROW - 3;
-            round(g, rx, ry, rw, ROW - 3, over ? HOVER : CARD);
-            g.drawTextWithShadow(textRenderer, o.name, rx + 8, ry + 8, WHITE);
-            if (o.kind == Kind.SWITCH) {
-                boolean on = o.on.get();
-                round(g, rx + rw - 32, ry + 6, 24, 11, on ? ACCENT : 0xFF3A3A4C);
-                round(g, rx + rw - (on ? 18 : 31), ry + 7, 9, 9, WHITE);
-            } else if (o.kind == Kind.SLIDER) {
-                int bx = rx + rw - 110, bw = 74;
-                int fill = bw * (o.get.get() - o.min) / (o.max - o.min);
-                g.fill(bx, ry + 10, bx + bw, ry + 13, 0xFF3A3A4C);
-                g.fill(bx, ry + 10, bx + fill, ry + 13, ACCENT);
-                round(g, bx + fill - 3, ry + 7, 6, 9, WHITE);
-                String value = String.valueOf(o.get.get());
-                g.drawTextWithShadow(textRenderer, value, rx + rw - 8 - textRenderer.getWidth(value), ry + 8, GRAY);
-            } else {
-                String value = o.label.get();
-                g.drawTextWithShadow(textRenderer, value, rx + rw - 8 - textRenderer.getWidth(value), ry + 8, ACCENT);
-            }
+        scrollNow = ease(scrollNow, scroll);
+        g.enableScissor(listX(), listY(), listX() + rowWidth(), listY() + visible() * ROW);
+        for (int i = 0; i < options.size(); i++) {
+            float ry = listY() + (i - scrollNow) * ROW;
+            if (ry <= listY() - ROW || ry >= listY() + visible() * ROW) continue;
+            row(g, options.get(i), listX(), ry, rowWidth(), mouseX, mouseY);
         }
-        super.render(g, mouseX, mouseY, delta); // поле поиска
+        g.disableScissor();
+        g.getMatrices().popMatrix();
+    }
+
+    private void row(DrawContext g, Option o, int rx, float ry, int rw, int mouseX, int mouseY) {
+        boolean over = mouseX >= rx && mouseX < rx + rw && mouseY >= ry && mouseY < ry + ROW - 3;
+        float hover = ease(hovers.getOrDefault(o, 0f), over ? 1f : 0f);
+        hovers.put(o, hover);
+        round(g, rx, ry, rw, ROW - 3, 7, blend(CARD, HOVER, hover));
+        g.getMatrices().pushMatrix();
+        g.getMatrices().translate(0, ry); // дробный сдвиг даёт плавную прокрутку
+        text(g, o.name, rx + 9, 6, WHITE);
+        if (o.kind == Kind.SWITCH) {
+            boolean on = o.on.get();
+            float k = ease(knobs.getOrDefault(o, on ? 1f : 0f), on ? 1f : 0f);
+            knobs.put(o, k);
+            round(g, rx + rw - 32, 5.5f, 24, 12, 6, blend(0xFF3A3A4C, ACCENT, k));
+            round(g, rx + rw - 30.5f + 11 * k, 7, 9, 9, 4.5f, WHITE);
+        } else if (o.kind == Kind.SLIDER) {
+            int bx = rx + rw - 110, bw = 74;
+            float target = (o.get.get() - o.min) / (float) (o.max - o.min);
+            float k = ease(knobs.getOrDefault(o, target), target);
+            knobs.put(o, k);
+            round(g, bx, 10, bw, 3, 1.5f, 0xFF3A3A4C);
+            round(g, bx, 10, Math.max(3, bw * k), 3, 1.5f, ACCENT);
+            round(g, bx + bw * k - 4, 7.5f, 8, 8, 4, WHITE);
+            String value = String.valueOf(o.get.get());
+            text(g, value, rx + rw - 8 - textWidth(value), 6, GRAY);
+        } else {
+            String value = o.label.get();
+            text(g, value, rx + rw - 8 - textWidth(value), 6, ACCENT);
+        }
+        g.getMatrices().popMatrix();
     }
 
     private void slide(Option o, double mouseX) {
@@ -289,14 +386,15 @@ public class Menu extends Screen {
             if (mx >= left() && mx < left() + SIDE && my >= ty && my < ty + 17) {
                 tab = i;
                 scroll = 0;
+                scrollNow = 0;
                 search.setText("");
                 return true;
             }
         }
-        if (mx >= listX() && mx < listX() + rowWidth() && my >= listY()) {
-            int i = scroll + (int) ((my - listY()) / ROW);
+        if (mx >= listX() && mx < listX() + rowWidth() && my >= listY() && my < listY() + visible() * ROW) {
+            int i = (int) ((my - listY()) / ROW + scrollNow);
             List<Option> options = shown();
-            if (i < options.size() && i < scroll + visible()) {
+            if (i >= 0 && i < options.size()) {
                 Option o = options.get(i);
                 if (o.kind == Kind.SLIDER) {
                     dragged = o;

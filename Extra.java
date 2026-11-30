@@ -1,69 +1,30 @@
 package ru.nedotroga.nv;
 
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ingame.GenericContainerScreen;
-import net.minecraft.client.gui.screen.ingame.ShulkerBoxScreen;
 import net.minecraft.client.sound.SoundInstance;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.screen.GenericContainerScreenHandler;
-import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.sound.SoundCategory;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Быстрый лут, уведомления, музыка и анимации интерфейса. */
+/** Уведомления, музыка и анимации интерфейса. */
 public final class Extra {
     private static String note = "";
     private static long noteTime, chatTime, tabTime, hotbarTime, perspectiveTime;
     private static SoundInstance music;
     private static boolean listening, wasChat, wasTab, wasFirstPerson = true, wasNight;
-    private static int lastSlot = -1, lootDelay;
+    private static int lastSlot = -1;
     private static Object lastWorld;
 
     private Extra() {}
 
     public static void register() {
-        // Ctrl + ПКМ в сундуке не должен брать половину стопки
-        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
-            if (screen instanceof GenericContainerScreen || screen instanceof ShulkerBoxScreen) {
-                ScreenMouseEvents.allowMouseClick(screen).register((s, click) -> !(click.button() == 1 && lootKeys(client)));
-                ScreenMouseEvents.allowMouseRelease(screen).register((s, click) -> !(click.button() == 1 && lootKeys(client)));
-            }
-        });
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
             if (!overlay) chatTime = System.currentTimeMillis();
         });
         ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, time) -> chatTime = System.currentTimeMillis());
-    }
-
-    private static boolean lootKeys(MinecraftClient mc) {
-        return Config.I.quickLoot && (InputUtil.isKeyPressed(mc.getWindow(), GLFW.GLFW_KEY_LEFT_CONTROL)
-                || InputUtil.isKeyPressed(mc.getWindow(), GLFW.GLFW_KEY_RIGHT_CONTROL));
-    }
-
-    /** Пока зажаты Ctrl и ПКМ, переносит из сундука по одному слоту. */
-    private static void loot(MinecraftClient mc) {
-        if (lootDelay > 0) {
-            lootDelay--;
-            return;
-        }
-        boolean chest = mc.currentScreen instanceof GenericContainerScreen || mc.currentScreen instanceof ShulkerBoxScreen;
-        if (!chest || !lootKeys(mc) || mc.interactionManager == null
-                || GLFW.glfwGetMouseButton(mc.getWindow().getHandle(), GLFW.GLFW_MOUSE_BUTTON_RIGHT) != GLFW.GLFW_PRESS) return;
-        var handler = mc.player.currentScreenHandler;
-        int size = handler instanceof GenericContainerScreenHandler g ? g.getRows() * 9 : 27;
-        for (int i = 0; i < size && i < handler.slots.size(); i++) {
-            if (handler.getSlot(i).hasStack()) {
-                mc.interactionManager.clickSlot(handler.syncId, i, 0, SlotActionType.QUICK_MOVE, mc.player);
-                lootDelay = 1;
-                return;
-            }
-        }
     }
 
     public static void notify(String text) {
@@ -89,7 +50,6 @@ public final class Extra {
             });
             listening = true;
         }
-        loot(mc);
 
         // события для Dynamic Island
         boolean night = mc.world.getTimeOfDay() % 24000 >= 13000;

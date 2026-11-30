@@ -30,6 +30,8 @@ public class Config {
             inventory = false, quickLoot = true;
     public int sky = 0;
     public java.util.List<String> friends = new java.util.ArrayList<>();
+    public int time = 0, ambient = 0, hitSound = 0;
+    public boolean projectileTrail = false, keystrokes = false, ghostTarget = true;
     public int capePattern = 0, hitAura = 4, hudColor = 4, gpsColor = 2;
     public int hatRadius = 62, hatHeight = 32, hatAlpha = 150, hatSides = 48;
     public int aspect = 0, aspectCustom = 160, zoom = 4, blurStrength = 50;

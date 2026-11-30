@@ -3,12 +3,11 @@ package ru.nedotroga.nv;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.math.MathHelper;
 
-/** Расчёты для экрана: zoom, соотношение сторон, размытие. */
+/** Расчёты для экрана: zoom и соотношение сторон. */
 public final class Screens {
     public static final String[] ASPECTS = {"обычное", "16:9", "16:10", "4:3", "своё"};
-    public static int blurRadius;
-    private static float zoomNow = 1f, lastYaw, lastPitch, speed;
-    private static long zoomTime, blurTime;
+    private static float zoomNow = 1f;
+    private static long zoomTime;
 
     private Screens() {}
 
@@ -35,18 +34,5 @@ public final class Screens {
         return wanted <= 0 || height <= 0 ? 1f : (width / (float) height) / wanted;
     }
 
-    /** Вызывается каждый кадр: чем быстрее крутится камера, тем сильнее размытие. */
-    static boolean updateBlur(MinecraftClient mc) {
-        long now = System.nanoTime();
-        float seconds = MathHelper.clamp((now - blurTime) / 1e9f, 0.001f, 0.1f);
-        blurTime = now;
-        float yaw = mc.player.getYaw(), pitch = mc.player.getPitch();
-        float turn = Math.abs(MathHelper.wrapDegrees(yaw - lastYaw)) + Math.abs(pitch - lastPitch);
-        lastYaw = yaw;
-        lastPitch = pitch;
-        speed += (turn / seconds - speed) * Math.min(1f, seconds * 15f);
-        int radius = (int) MathHelper.clamp((speed - 40f) / 300f * Config.I.blurStrength / 100f * 12f, 0f, 12f);
-        blurRadius = Config.I.blur && mc.currentScreen == null ? radius : 0;
-        return blurRadius > 0;
-    }
+
 }

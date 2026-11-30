@@ -5,8 +5,8 @@ import java.util.List;
 /** Переключатели, доступные для .bind и .toggle */
 public final class Modules {
     public static final List<String> NAMES = List.of(
-            "hud", "killeffect", "hitbox", "hat", "cape", "aura", "trail", "sprint", "weather", "jumpcircle", "targetring", "wings", "blur", "crosshair", "pvp", "fullbright", "fpsboost",
-            "social", "hotkeys", "island", "hitrange", "animations", "inventory", "quickloot");
+            "hud", "killeffect", "hitbox", "hat", "cape", "aura", "trail", "sprint", "weather", "jumpcircle", "targetring", "wings", "fullbright", "fpsboost",
+            "social", "hotkeys", "island", "hitrange", "animations", "inventory");
 
     private Modules() {}
 
@@ -25,9 +25,6 @@ public final class Modules {
             case "jumpcircle" -> c.jumpCircle;
             case "targetring" -> c.targetRing;
             case "wings" -> c.wings;
-            case "blur" -> c.blur;
-            case "crosshair" -> c.crosshair;
-            case "pvp" -> c.pvpHelper;
             case "fullbright" -> c.fullbright;
             case "fpsboost" -> c.fpsBoost;
             case "social" -> c.social;
@@ -36,7 +33,6 @@ public final class Modules {
             case "hitrange" -> c.hitRange;
             case "animations" -> c.animations;
             case "inventory" -> c.inventory;
-            case "quickloot" -> c.quickLoot;
             default -> false;
         };
     }
@@ -57,9 +53,6 @@ public final class Modules {
             case "jumpcircle" -> on = c.jumpCircle = !c.jumpCircle;
             case "targetring" -> on = c.targetRing = !c.targetRing;
             case "wings" -> on = c.wings = !c.wings;
-            case "blur" -> on = c.blur = !c.blur;
-            case "crosshair" -> on = c.crosshair = !c.crosshair;
-            case "pvp" -> on = c.pvpHelper = !c.pvpHelper;
             case "fullbright" -> on = c.fullbright = !c.fullbright;
             case "fpsboost" -> {
                 Optimizer.boost(!c.fpsBoost);
@@ -71,7 +64,6 @@ public final class Modules {
             case "hitrange" -> on = c.hitRange = !c.hitRange;
             case "animations" -> on = c.animations = !c.animations;
             case "inventory" -> on = c.inventory = !c.inventory;
-            case "quickloot" -> on = c.quickLoot = !c.quickLoot;
             case "weather" -> {
                 c.weather = (c.weather + 1) % 5;
                 Config.save();

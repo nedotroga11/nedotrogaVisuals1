@@ -32,7 +32,7 @@ public final class Render {
             for (Effects.Hit hit : Effects.HITS) hitAura(hit, f);
             for (Effects.Blast blast : Effects.BLASTS) blast(blast, f);
             Extra.frame(mc);
-            if (Config.I.sky != 0) sky(mc, f);
+            if (Config.I.sky == 1 || Config.I.sky == 3) stars(mc, f);
             if (Config.I.hitRange) hitRange(mc, f);
             if (Config.I.hitbox) hitboxes(mc, f);
             if (Config.I.targetRing) targetRing(f);
@@ -134,47 +134,14 @@ public final class Render {
         }
     }
 
-    // ---------- эффекты неба ----------
-
-    private static Vec3d dome(Vec3d center, double azimuth, double elevation, double radius) {
-        return center.add(Math.cos(azimuth) * Math.cos(elevation) * radius, Math.sin(elevation) * radius,
-                Math.sin(azimuth) * Math.cos(elevation) * radius);
-    }
-
-    /** 1 туманность, 2 северное сияние, 3 галактика, 4 закат, 5 лава. */
-    private static void sky(MinecraftClient mc, float f) {
-        int type = Math.floorMod(Config.I.sky, 6);
-        double time = (Effects.age + f) * 0.02;
-        double radius = Math.max(64, mc.options.getViewDistance().getValue() * 16 * 0.85);
+    private static void stars(MinecraftClient mc, float f) {
+        double radius = Math.max(64, mc.options.getViewDistance().getValue() * 16 * 0.85) * 0.98;
         Vec3d center = mc.player.getLerpedPos(f).add(0, 1.6, 0);
-        int columns = 36, rows = 9;
-        for (int i = 0; i < columns; i++) {
-            double a = i * Math.PI * 2 / columns, a2 = (i + 1) * Math.PI * 2 / columns;
-            for (int j = 0; j < rows; j++) {
-                double e = Math.toRadians(8 + j * 9), e2 = Math.toRadians(17 + j * 9), k = j / (double) (rows - 1);
-                double n = (Math.sin(a * 3 + time + j * 0.7) + Math.sin(a * 5 - time * 0.7 - j * 1.3) + 2) / 4;
-                int color = switch (type) {
-                    case 1 -> argb((int) (150 * n * n), mix(0x6A1BD8, 0xFF4FA8, (Math.sin(a * 2 + j + time) + 1) / 2));
-                    case 2 -> {
-                        double curtain = Math.pow((Math.sin(a * 9 + Math.sin(a * 3 + time * 2) * 2 + time) + 1) / 2, 3);
-                        yield argb((int) (190 * curtain * Math.max(0, 1 - Math.abs(k - 0.3) * 2.2)), mix(0x20FF90, 0x30A0FF, k));
-                    }
-                    case 3 -> {
-                        double band = Math.max(0, 1 - Math.abs(k - 0.45 - Math.sin(a + 1) * 0.3) * 3);
-                        yield argb((int) (110 + 60 * band), mix(0x05061A, 0x8A6CD8, band * (0.5 + n / 2)));
-                    }
-                    case 4 -> argb((int) (150 * (1 - k * 0.6)), k < 0.5 ? mix(0xFF9A30, 0xFF4F7A, k * 2) : mix(0xFF4F7A, 0x40207A, k * 2 - 1));
-                    default -> argb((int) (60 + 130 * n * n), mix(0x4A0800, 0xFF7A10, n * n));
-                };
-                if ((color >>> 24) < 8) continue;
-                quad(dome(center, a, e, radius), dome(center, a2, e, radius), dome(center, a2, e2, radius), dome(center, a, e2, radius), color);
-            }
-        }
-        if (type == 1 || type == 3) { // звёзды
-            for (int i = 0; i < 140; i++) {
-                double a = i * 2.39996, e = Math.asin(0.15 + 0.83 * ((i * 37 % 140) / 140.0));
-                GizmoDrawing.point(dome(center, a, e, radius * 0.98), 0xFFFFFFFF, i % 7 == 0 ? 4f : 2f);
-            }
+        for (int i = 0; i < 220; i++) {
+            double a = i * 2.39996, e = Math.asin(0.12 + 0.86 * ((i * 37 % 220) / 220.0));
+            double twinkle = (Math.sin((Effects.age + f) * 0.08 + i) + 1) / 2;
+            Vec3d at = center.add(Math.cos(a) * Math.cos(e) * radius, Math.sin(e) * radius, Math.sin(a) * Math.cos(e) * radius);
+            GizmoDrawing.point(at, argb(110 + (int) (145 * twinkle), 0xFFFFFF), i % 9 == 0 ? 4f : 2f);
         }
     }
 
@@ -186,6 +153,17 @@ public final class Render {
         double time = (Effects.age + f) * 0.15;
         Vec3d base = e.getLerpedPos(f);
         double radius = e.getBoundingBox().getLengthX() * 0.8;
+        if (Config.I.ghostTarget) { // три светящихся «призрака» кружат вокруг цели
+            for (int ghost = 0; ghost < 3; ghost++) {
+                for (int i = 0; i < 14; i++) {
+                    double a = time * 1.6 + ghost * Math.PI * 2 / 3 - i * 0.14;
+                    double h = e.getHeight() * (0.5 + Math.sin(a * 0.7 + ghost) * 0.35);
+                    GizmoDrawing.point(around(base.add(0, h, 0), a, radius + 0.15),
+                            argb(240 - i * 16, Effects.color()), 9f - i * 0.5f);
+                }
+            }
+            return;
+        }
         for (int i = 0; i < 5; i++) { // кольцо со шлейфом, ездит вверх-вниз
             double h = (Math.sin(time - i * 0.18) + 1) / 2 * e.getHeight();
             band(base.add(0, h, 0), radius, radius + 0.06, argb(220 - i * 40, Effects.color()));

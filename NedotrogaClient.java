@@ -29,7 +29,6 @@ public class NedotrogaClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
-        Weapons.register();
         Extra.register();
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("nedotroga_nv", "main"));
         menuKey = KeyBindingHelper.registerKeyBinding(
@@ -38,15 +37,9 @@ public class NedotrogaClient implements ClientModInitializer {
         zoomKey = KeyBindingHelper.registerKeyBinding(
                 new KeyBinding("key.nedotroga_nv.zoom", GLFW.GLFW_KEY_C, category));
 
-        HudElementRegistry.addFirst(Identifier.of("nedotroga_nv", "blur"), Hud::blur);
         HudElementRegistry.addLast(Identifier.of("nedotroga_nv", "hud"), Hud::render);
 
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> Render.frame());
-
-        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original -> (context, counter) -> {
-            if (Config.I.crosshair) Pvp.crosshair(context);
-            else original.render(context, counter);
-        });
 
         HudElementRegistry.replaceElement(VanillaHudElements.CHAT, original -> (context, counter) -> {
             boolean open = MinecraftClient.getInstance().currentScreen instanceof net.minecraft.client.gui.screen.ChatScreen;
@@ -68,6 +61,8 @@ public class NedotrogaClient implements ClientModInitializer {
             original.render(context, counter);
             context.getMatrices().popMatrix();
         });
+
+        WorldRenderEvents.AFTER_ENTITIES.register(Sky::render);
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
             if (player == MinecraftClient.getInstance().player) {
@@ -130,5 +125,7 @@ public class NedotrogaClient implements ClientModInitializer {
         Extra.tick(mc);
         Pvp.tick(mc);
         Effects.tick(mc);
+        Ambient.tick(mc);
+        Snow.tick(mc);
     }
 }
