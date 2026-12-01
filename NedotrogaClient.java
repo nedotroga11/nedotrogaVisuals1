@@ -117,7 +117,7 @@ public class NedotrogaClient implements ClientModInitializer {
             if (!down) held.remove(code);
         }
 
-        if (c.sprint) {
+        if (c.sprint && !ServerHelper.safe()) {
             mc.options.sprintKey.setPressed(true);
             sprintForced = true;
         } else if (sprintForced) {
@@ -148,5 +148,6 @@ public class NedotrogaClient implements ClientModInitializer {
         Snow.tick(mc);
         Winter.tick(mc);
         Combat.tick(mc);
+        ServerHelper.tick();
     }
 }

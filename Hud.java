@@ -25,8 +25,8 @@ import java.util.Map;
 
 /** HUD. Открой чат (T) и перетаскивай элементы мышью. Вид настраивается в меню. */
 public final class Hud {
-    public static final String[] IDS = {"main", "coords", "armor", "cps", "target", "effects", "combo", "gps", "hotkeys", "social", "inventory", "keys", "stats", "compass", "staff", "net", "newyear", "supplies", "modules", "pops", "reach", "cooldowns"};
-    public static final String[] NAMES = {"Название", "Координаты", "Броня", "CPS", "Цель", "Эффекты", "Серия ударов", "GPS", "Горячие клавиши", "Игроки рядом", "Инвентарь", "Клавиши WASD", "Статистика", "Компас", "Staff List", "Пинг и скорость", "До Нового года", "Запасы", "Список модулей", "Тотемы", "Дистанция удара", "Перезарядка"};
+    public static final String[] IDS = {"main", "coords", "armor", "cps", "target", "effects", "combo", "gps", "hotkeys", "social", "inventory", "keys", "stats", "compass", "staff", "net", "newyear", "supplies", "modules", "pops", "reach", "cooldowns", "timers"};
+    public static final String[] NAMES = {"Название", "Координаты", "Броня", "CPS", "Цель", "Эффекты", "Серия ударов", "GPS", "Горячие клавиши", "Игроки рядом", "Инвентарь", "Клавиши WASD", "Статистика", "Компас", "Staff List", "Пинг и скорость", "До Нового года", "Запасы", "Список модулей", "Тотемы", "Дистанция удара", "Перезарядка", "Таймеры"};
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final int WHITE = 0xFFFFFFFF;
     private static String dragging;
@@ -93,7 +93,8 @@ public final class Hud {
         int midX = g.getScaledWindowWidth() / 2, midY = g.getScaledWindowHeight() / 2;
 
         if (Config.I.hud) {
-            text(g, mc, "main", 6, 6, "NEDOTROGA  " + mc.getCurrentFps() + " FPS  " + LocalTime.now().format(TIME));
+            if (Config.I.hudStyle == 0) watermark(g, mc);
+            else text(g, mc, "main", 6, 6, "NEDOTROGA  " + mc.getCurrentFps() + " FPS  " + LocalTime.now().format(TIME));
             text(g, mc, "coords", 6, 24, "XYZ " + MathHelper.floor(p.getX()) + " " + MathHelper.floor(p.getY()) + " "
                     + MathHelper.floor(p.getZ()) + "  " + p.getHorizontalFacing().asString().toUpperCase());
             text(g, mc, "cps", 6, 42, "CPS " + LEFT.size() + " | " + RIGHT.size());
@@ -116,7 +117,7 @@ public final class Hud {
         }
         int w = g.getScaledWindowWidth(), height = g.getScaledWindowHeight();
         if (Config.I.hotkeys) list(g, mc, "hotkeys", w - 110, 130, "Горячие клавиши", Extra.hotkeys());
-        if (Config.I.social) list(g, mc, "social", w - 120, 200, "Игроки рядом", Extra.nearby(mc));
+        if (Config.I.social && !ServerHelper.safe()) list(g, mc, "social", w - 120, 200, "Игроки рядом", Extra.nearby(mc));
         if (Config.I.inventory) inventory(g, mc, 6, height - 80);
         if (Config.I.island) island(g, mc);
         if (Config.I.keystrokes) keys(g, mc, 6, height - 150);
@@ -146,8 +147,12 @@ public final class Hud {
             List<String> pops = Combat.popLines();
             if (!pops.isEmpty() || edit) list(g, mc, "pops", w - 100, 90, "Тотемы", pops);
         }
-        if (Config.I.reachInfo) text(g, mc, "reach", midX + 20, midY + 42, Combat.reachLine());
+        if (Config.I.reachInfo && !ServerHelper.safe()) text(g, mc, "reach", midX + 20, midY + 42, Combat.reachLine());
         if (Config.I.cooldownHud) cooldowns(g, mc, midX - 60, midY + 48);
+        if (Config.I.timers) {
+            List<String> timers = ServerHelper.timerLines();
+            if (!timers.isEmpty() || edit) list(g, mc, "timers", w - 110, 40, "Таймеры", timers);
+        }
         Combat.hud(g, mc);
         wasDown = down;
     }
@@ -237,7 +242,12 @@ public final class Hud {
         int h = lines.size() * 11 + 17;
         int[] pos = place(g, mc, id, defX, defY, w, h);
         box(g, pos[0], pos[1], w, h, accent(id));
-        g.drawTextWithShadow(mc.textRenderer, title, pos[0] + 7, pos[1] + 4, accent(id));
+        if (Config.I.hudStyle == 0) {
+            g.drawTextWithShadow(mc.textRenderer, title, pos[0] + 7, pos[1] + 4, WHITE);
+            g.fill(pos[0] + 5, pos[1] + 13, pos[0] + w - 5, pos[1] + 14, (accent(id) & 0xFFFFFF) | 0x80000000);
+        } else {
+            g.drawTextWithShadow(mc.textRenderer, title, pos[0] + 7, pos[1] + 4, accent(id));
+        }
         for (int i = 0; i < lines.size(); i++) {
             g.drawTextWithShadow(mc.textRenderer, lines.get(i), pos[0] + 7, pos[1] + 15 + i * 11, WHITE);
         }
@@ -369,7 +379,7 @@ public final class Hud {
         LivingEntity target = mc.targetedEntity instanceof LivingEntity l ? l : null;
         if (target == null && !edit) return;
         int w = 130;
-        boolean extra = Config.I.targetExtra && target != null;
+        boolean extra = Config.I.targetExtra && target != null && !ServerHelper.safe();
         int boxHeight = extra ? 56 : 28;
         int[] pos = place(g, mc, "target", defX, defY, w, boxHeight);
         box(g, pos[0], pos[1], w, boxHeight, accent("target"));
@@ -432,6 +442,41 @@ public final class Hud {
         }
     }
 
+    /** Верхняя плашка в «клиентском» стиле: значок, переливающееся название, FPS, пинг, время. */
+    private static void watermark(DrawContext g, MinecraftClient mc) {
+        if (!shown("main")) return;
+        var entry = mc.getNetworkHandler() == null ? null : mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
+        String name = "nedotroga";
+        String info = mc.getCurrentFps() + " fps  |  " + (entry == null ? 0 : entry.getLatency()) + " ms  |  " + LocalTime.now().format(TIME);
+        int nameWidth = mc.textRenderer.getWidth(name);
+        int w = 26 + nameWidth + 12 + mc.textRenderer.getWidth(info) + 8;
+        int[] pos = place(g, mc, "main", 6, 6, w, 18);
+        int x = pos[0], y = pos[1], color = accent("main");
+        box(g, x, y, w, 18, color);
+        Ui.round(g, x + 4, y + 3, 17, 12, 4, color);
+        g.drawTextWithShadow(mc.textRenderer, "NV", x + 7, y + 5, WHITE);
+        int at = x + 26;
+        double time = System.currentTimeMillis() / 350.0;
+        for (int i = 0; i < name.length(); i++) {
+            String letter = name.substring(i, i + 1);
+            double k = (Math.sin(time - i * 0.55) + 1) / 2;
+            g.drawTextWithShadow(mc.textRenderer, letter, at, y + 5, blend(color, WHITE, k));
+            at += mc.textRenderer.getWidth(letter);
+        }
+        g.fill(at + 5, y + 4, at + 6, y + 14, 0x60FFFFFF);
+        g.drawTextWithShadow(mc.textRenderer, info, at + 11, y + 5, 0xFFD8D8E4);
+        g.getMatrices().popMatrix();
+    }
+
+    private static int blend(int a, int b, double k) {
+        int result = 0xFF000000;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int from = (a >> shift) & 255, to = (b >> shift) & 255;
+            result |= (from + (int) ((to - from) * k)) << shift;
+        }
+        return result;
+    }
+
     private static int panel(int rgb) {
         int alpha = MathHelper.clamp(Config.I.hudOpacity, 0, 100) * 255 / 100;
         return (alpha << 24) | rgb;
@@ -439,6 +484,16 @@ public final class Hud {
 
     /** Плавная панель с настраиваемой прозрачностью. */
     private static void box(DrawContext g, int x, int y, int w, int h, int accent) {
+        if (Config.I.hudStyle == 0) { // мягкое свечение, тёмная панель и цветная кромка с переливом
+            Ui.round(g, x - 1.5f, y - 1.5f, w + 3, h + 3, 6, (accent & 0xFFFFFF) | 0x30000000);
+            Ui.round(g, x, y, w, h, 5, panel(0x0B0B11));
+            for (int i = 0; i < 12; i++) {
+                float from = x + 5 + (w - 10) * i / 12f;
+                Ui.round(g, from, y, (w - 10) / 12f + 0.5f, 1, 0, blend(accent, WHITE, Math.sin(i / 11.0 * Math.PI) * 0.7));
+            }
+            if (Config.I.newYear) snowCap(g, x, y, w);
+            return;
+        }
         Ui.round(g, x, y, w, h, 6, panel(0x101018));
         Ui.round(g, x + 2, y + 4, 2, h - 8, 1, accent);
         if (!Config.I.hudMinimal) Ui.round(g, x + 8, y, w - 16, 1.5f, 0.75f, accent);

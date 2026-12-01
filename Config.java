@@ -45,7 +45,8 @@ public class Config {
     public boolean halo = false, crown = false, scarf = false, pet = false, orbit = false, shootingStars = false,
             landWave = false, totemFx = true, killBanner = true, hitMarker = true, cooldownRing = false,
             popCounter = true, reachInfo = false, cooldownHud = true, armorWarn = true, targetExtra = true;
-    public int horns = 0;
+    public int horns = 0, hudStyle = 0, safeMode = 0;
+    public boolean eventAlerts = true, timers = true, katana = false, magicCircle = false, butterflies = false;
     public int lowFire = 0, menuAccent = 4;
     public int capePattern = 0, hitAura = 4, hudColor = 4, gpsColor = 2;
     public int hatRadius = 62, hatHeight = 32, hatAlpha = 150, hatSides = 48;

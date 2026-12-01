@@ -42,6 +42,9 @@ public final class Cosmetics {
         if (c.scarf) scarf(base.add(0, p.getHeight() - 0.42, 0), forward, right, time,
                 Math.min(1, p.getVelocity().horizontalLength() * 4));
         if (c.orbit) orbit(base.add(0, 0.95, 0), color, time);
+        if (c.katana) katana(base.add(0, p.getHeight() * 0.62, 0), forward, right);
+        if (c.magicCircle) magicCircle(base.add(0, 0.04, 0), color, time);
+        if (c.butterflies) butterflies(base.add(0, 1.2, 0), color, time);
     }
 
     private static void halo(Vec3d center, double time) {
@@ -133,6 +136,55 @@ public final class Cosmetics {
                 Vec3d one = ring(at, a + side * Math.PI / 2, 0.07), two = ring(at, a + (side + 1) * Math.PI / 2, 0.07);
                 Render.quad(top, one, two, top, side % 2 == 0 ? 0xD0000000 | color : 0x90FFFFFF);
                 Render.quad(low, one, two, low, 0xB0000000 | color);
+            }
+        }
+    }
+
+    private static void katana(Vec3d back, Vec3d forward, Vec3d right) {
+        Vec3d center = back.add(forward.multiply(-0.22));
+        Vec3d along = right.multiply(0.55).add(0, 0.82, 0).normalize();
+        Vec3d guard = center.add(along.multiply(0.36));
+        Render.beam(center.add(along.multiply(-0.62)), guard, 0.035, solid(0x15151D));       // ножны
+        Render.beam(center.add(along.multiply(-0.62)), center.add(along.multiply(-0.55)), 0.045, solid(0xD9A514));
+        Render.beam(guard.add(along.multiply(-0.02)), guard.add(along.multiply(0.02)), 0.075, solid(0xD9A514)); // гарда
+        for (int i = 0; i < 6; i++) { // рукоять с оплёткой
+            Vec3d from = guard.add(along.multiply(0.02 + i * 0.05));
+            Render.beam(from, from.add(along.multiply(0.05)), 0.028, solid(i % 2 == 0 ? 0x8E1420 : 0x1E1E26));
+        }
+    }
+
+    private static void magicCircle(Vec3d center, int color, double time) {
+        for (double radius : new double[]{0.95, 0.78, 0.4}) {
+            for (int i = 0; i < 48; i++) {
+                double a = i * Math.PI / 24, b = (i + 1) * Math.PI / 24;
+                GizmoDrawing.line(ring(center, a, radius), ring(center, b, radius), 0xE0000000 | color, 2f);
+            }
+        }
+        double turn = time * 0.025;
+        for (int i = 0; i < 6; i++) { // шестиконечная звезда
+            double a = turn + i * Math.PI / 3;
+            GizmoDrawing.line(ring(center, a, 0.78), ring(center, a + Math.PI * 2 / 3, 0.78), 0xC0000000 | color, 2f);
+        }
+        for (int i = 0; i < 16; i++) { // «руны» между кольцами крутятся в другую сторону
+            double a = -turn * 1.5 + i * Math.PI / 8;
+            GizmoDrawing.line(ring(center, a, 0.81), ring(center, a + 0.09, 0.92), 0xFFFFFFFF, 2f);
+            GizmoDrawing.line(ring(center, a + 0.09, 0.81), ring(center, a, 0.87), 0xFFFFFFFF, 2f);
+        }
+    }
+
+    private static void butterflies(Vec3d center, int color, double time) {
+        for (int i = 0; i < 4; i++) {
+            double a = time * (0.035 + i * 0.006) + i * Math.PI / 2;
+            Vec3d body = ring(center, a, 0.85 + 0.15 * Math.sin(time * 0.05 + i))
+                    .add(0, Math.sin(time * 0.09 + i * 2) * 0.45, 0);
+            Vec3d ahead = new Vec3d(-Math.sin(a), 0, Math.cos(a)), out = new Vec3d(Math.cos(a), 0, Math.sin(a));
+            double flap = Math.sin(time * 0.9 + i) * 1.1;
+            for (int s = -1; s <= 1; s += 2) {
+                Vec3d spread = out.multiply(s * Math.cos(flap)).add(0, Math.abs(Math.sin(flap)), 0);
+                Vec3d front = body.add(spread.multiply(0.15)).add(ahead.multiply(0.09));
+                Vec3d rear = body.add(spread.multiply(0.11)).add(ahead.multiply(-0.09));
+                Render.quad(body, front, rear, body, 0xD0000000 | color);
+                GizmoDrawing.point(front, 0xFFFFFFFF, 3f);
             }
         }
     }

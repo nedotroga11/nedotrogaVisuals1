@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/** Тёмное меню: разделы слева, карточки модулей справа. */
+/** Меню: разделы слева, модули плитками. ЛКМ включает, ПКМ открывает настройки. */
 public class Menu extends Screen {
     public static final String[] WEATHER = {"как на сервере", "ясно", "дождь", "гроза", "снег"};
     private static final String[] PATTERNS = {"градиент", "полосы", "шахматы", "волны", "зигзаг", "звёзды", "логотип NV"};
@@ -30,11 +30,10 @@ public class Menu extends Screen {
     private static final String[] EARS = {"выкл", "кошачьи", "лисьи", "заячьи", "волчьи"};
     private static final String[] TAILS = {"выкл", "кошачий", "лисий", "волчий", "заячий"};
     private static final String[] SKIES = {"выкл", "туманность", "северное сияние", "галактика", "закат", "лава"};
-    private TextFieldWidget search;
-    private String query = "";
-    private static final int W = 360, H = 240, SIDE = 92, ROW = 26;
-    private static final int BG = 0xF0111117, SIDEBAR = 0xF016161F, CARD = 0xFF1C1C27, HOVER = 0xFF262636,
-            WHITE = 0xFFFFFFFF, GRAY = 0xFF8C8CA0;
+    private static final String[] CATEGORIES = {"Бой", "Эффекты", "Косметика", "HUD", "Мир", "Серверы", "Новый год", "Настройки"};
+    private static final int W = 424, H = 254, SIDE = 100, ROW = 26, CARD_H = 40;
+    private static final int BG = 0xF50E0E14, SIDEBAR = 0xF514141C, CARD = 0xFF191922, HOVER = 0xFF252533,
+            WHITE = 0xFFFFFFFF, GRAY = 0xFF85859A;
     private static int tab;
 
     private static int accent() {
@@ -54,35 +53,106 @@ public class Menu extends Screen {
         int min, max;
     }
 
-    private record Tab(String name, List<Option> options) {}
+    /** Плитка: функция, её переключатель (может не быть) и настройки. */
+    private record Module(int category, String name, String info, Supplier<Boolean> on, Runnable click, List<Option> settings) {}
 
-    private final List<Tab> tabs = new ArrayList<>();
+    private final List<Module> modules = new ArrayList<>();
+    private Module opened;
     private Option dragged;
+    private TextFieldWidget search;
+    private String query = "";
     private int scroll;
 
     public Menu() {
         super(Text.literal("Nedotroga Visuals-NV"));
         Config c = Config.I;
-        tabs.add(new Tab("HUD", List.of(
-                module("HUD на экране", "hud", () -> c.hud),
-                toggle("Минималистичный HUD", () -> c.hudMinimal, () -> c.hudMinimal = !c.hudMinimal),
-                slider("Плотность фона HUD % (меньше = прозрачнее)", () -> c.hudOpacity, v -> c.hudOpacity = v, 0, 100),
-                toggle("Тревога при низком HP", () -> c.healthAlert, () -> c.healthAlert = !c.healthAlert),
-                toggle("Запасы: тотемы, яблоки, стрелы", () -> c.supplies, () -> c.supplies = !c.supplies),
-                toggle("Список включённых модулей", () -> c.moduleList, () -> c.moduleList = !c.moduleList),
-                color("Цвет меню", () -> c.menuAccent, v -> c.menuAccent = v),
-                toggle("Staff List", () -> c.staffList, () -> c.staffList = !c.staffList),
-                toggle("Пинг и скорость", () -> c.netInfo, () -> c.netInfo = !c.netInfo),
-                color("Общий цвет HUD", () -> c.hudColor, v -> c.hudColor = v),
-                color("Цвет GPS", () -> c.gpsColor, v -> c.gpsColor = v),
+
+        // ---------- бой ----------
+        add(0, "Удар: частицы", "эффекты при ударе и крите", null, null,
+                choice("Частицы при ударе", () -> Pvp.PARTICLES[Math.floorMod(c.hitParticle, 9)], () -> c.hitParticle = Math.floorMod(c.hitParticle + 1, 9)),
+                choice("Частицы при крите", () -> Pvp.PARTICLES[Math.floorMod(c.critParticle, 9)], () -> c.critParticle = Math.floorMod(c.critParticle + 1, 9)),
+                choice("Аура при ударе", () -> AURAS[Math.floorMod(c.hitAura, 9)], () -> c.hitAura = Math.floorMod(c.hitAura + 1, 9)));
+        add(0, "Звук удара", "13 звуков на выбор", null, null,
+                choice("Звук", () -> Ambient.SOUNDS[Math.floorMod(c.hitSound, Ambient.SOUNDS.length)], () -> {
+                    c.hitSound = Math.floorMod(c.hitSound + 1, Ambient.SOUNDS.length);
+                    Ambient.hitSound(MinecraftClient.getInstance());
+                }),
+                slider("Громкость", () -> c.hitVolume, v -> c.hitVolume = v, 10, 100),
+                slider("Высота", () -> c.hitPitch, v -> c.hitPitch = v, 50, 200));
+        flag(0, "Метка попадания", "крестик при ударе", () -> c.hitMarker, () -> c.hitMarker = !c.hitMarker);
+        flag(0, "Круг заряда", "готовность удара у прицела", () -> c.cooldownRing, () -> c.cooldownRing = !c.cooldownRing);
+        flag(0, "Перезарядка", "таймеры предметов", () -> c.cooldownHud, () -> c.cooldownHud = !c.cooldownHud);
+        flag(0, "Счётчик тотемов", "сколько снесли тотемов", () -> c.popCounter, () -> c.popCounter = !c.popCounter);
+        flag(0, "Инфо о цели", "здоровье, броня, дистанция", () -> c.targetExtra, () -> c.targetExtra = !c.targetExtra);
+        flag(0, "Дистанция удара", "с какого расстояния попали", () -> c.reachInfo, () -> c.reachInfo = !c.reachInfo);
+        flag(0, "Броня на исходе", "предупреждение в чат", () -> c.armorWarn, () -> c.armorWarn = !c.armorWarn);
+        flag(0, "Серия убийств", "крупная надпись", () -> c.killBanner, () -> c.killBanner = !c.killBanner);
+        flag(0, "Цифры урона", "над ударенной целью", () -> c.damageNumbers, () -> c.damageNumbers = !c.damageNumbers);
+        add(0, "Кольцо на цели", "подсветка того, кого бьёте", () -> c.targetRing, () -> Modules.toggle("targetring"),
+                toggle("Призраки вместо кольца", () -> c.ghostTarget, () -> c.ghostTarget = !c.ghostTarget));
+        add(0, "Хитбоксы", "зелёный: можно бить", () -> c.hitbox, () -> Modules.toggle("hitbox"));
+        add(0, "Круг удара", "радиус атаки под ногами", () -> c.hitRange, () -> Modules.toggle("hitrange"));
+        add(0, "Авто-бег", "спринт без клавиши", () -> c.sprint, () -> Modules.toggle("sprint"));
+
+        // ---------- эффекты ----------
+        add(1, "Эффект убийства", "шахед, душа и другие", () -> c.killEffect, () -> Modules.toggle("killeffect"),
+                choice("Вид", () -> Effects.KILLS[Math.floorMod(c.killStyle, 6)], () -> c.killStyle = Math.floorMod(c.killStyle + 1, 6)),
+                choice("Проверить", () -> "показать", () -> {
+                    var player = MinecraftClient.getInstance().player;
+                    if (player != null) {
+                        Effects.killEffect(MinecraftClient.getInstance(), player.getEyePos().add(player.getRotationVec(1f).multiply(7)));
+                        close();
+                    }
+                }));
+        add(1, "Анимация удара", "6 вариантов и 3D-след", null, null,
+                choice("Анимация", () -> Effects.ANIMS[Math.floorMod(c.attackAnim, 6)], () -> c.attackAnim = Math.floorMod(c.attackAnim + 1, 6)),
+                toggle("3D-след взмаха", () -> c.slash3d, () -> c.slash3d = !c.slash3d),
+                slider("Скорость взмаха", () -> c.swingSpeed, v -> c.swingSpeed = v, 30, 300));
+        flag(1, "Вспышка тотема", "волна и искры", () -> c.totemFx, () -> c.totemFx = !c.totemFx);
+        add(1, "Круги при прыжке", "кольцо под ногами", () -> c.jumpCircle, () -> Modules.toggle("jumpcircle"));
+        flag(1, "Волна приземления", "после падения", () -> c.landWave, () -> c.landWave = !c.landWave);
+        flag(1, "Следы снарядов", "светящийся шлейф", () -> c.projectileTrail, () -> c.projectileTrail = !c.projectileTrail);
+
+        // ---------- косметика ----------
+        add(2, "Плащ", "узоры на выбор", () -> c.cape, () -> Modules.toggle("cape"),
+                choice("Узор", () -> PATTERNS[Math.floorMod(c.capePattern, 7)], () -> c.capePattern = Math.floorMod(c.capePattern + 1, 7)));
+        add(2, "Конус", "полупрозрачная шляпа", () -> c.hat, () -> Modules.toggle("hat"),
+                slider("Ширина", () -> c.hatRadius, v -> c.hatRadius = v, 20, 120),
+                slider("Высота", () -> c.hatHeight, v -> c.hatHeight = v, 5, 100),
+                slider("Плотность", () -> c.hatAlpha, v -> c.hatAlpha = v, 30, 255),
+                slider("Грани", () -> c.hatSides, v -> c.hatSides = v, 3, 48));
+        add(2, "Крылья", "за спиной", () -> c.wings, () -> Modules.toggle("wings"));
+        add(2, "Нимб", "светящееся кольцо", () -> c.halo, () -> Modules.toggle("halo"));
+        add(2, "Корона", "золотая с камнями", () -> c.crown, () -> Modules.toggle("crown"));
+        add(2, "Рога", "демонские или оленьи", null, null,
+                choice("Вид", () -> Cosmetics.HORNS[Math.floorMod(c.horns, 3)], () -> c.horns = Math.floorMod(c.horns + 1, 3)));
+        add(2, "Шарф", "развевается на бегу", () -> c.scarf, () -> Modules.toggle("scarf"));
+        flag(2, "Катана", "меч за спиной", () -> c.katana, () -> c.katana = !c.katana);
+        flag(2, "Магический круг", "руны под ногами", () -> c.magicCircle, () -> c.magicCircle = !c.magicCircle);
+        flag(2, "Бабочки", "летают вокруг", () -> c.butterflies, () -> c.butterflies = !c.butterflies);
+        add(2, "Питомец-дух", "летит рядом", () -> c.pet, () -> Modules.toggle("pet"));
+        add(2, "Кристаллы", "кружат по орбите", () -> c.orbit, () -> Modules.toggle("orbit"));
+        add(2, "Фурри", "уши, хвост, усы, лапки", null, null,
+                choice("Уши", () -> EARS[Math.floorMod(c.ears, 5)], () -> c.ears = Math.floorMod(c.ears + 1, 5)),
+                choice("Хвост", () -> TAILS[Math.floorMod(c.tail, 5)], () -> c.tail = Math.floorMod(c.tail + 1, 5)),
+                toggle("Носик и усы", () -> c.whiskers, () -> c.whiskers = !c.whiskers),
+                toggle("Следы лапок", () -> c.paws, () -> c.paws = !c.paws));
+        add(2, "След", "шлейф за игроком", () -> c.trail, () -> Modules.toggle("trail"));
+        add(2, "Аура оружия", "частицы у оружия", () -> c.aura, () -> Modules.toggle("aura"));
+        add(2, "Цвет косметики", "общий цвет", null, null,
+                color("Цвет", () -> c.cosmeticColor, v -> c.cosmeticColor = v));
+
+        // ---------- HUD ----------
+        add(3, "HUD", "вид и расположение", () -> c.hud, () -> Modules.toggle("hud"),
+                choice("Стиль", () -> c.hudStyle == 0 ? "клиент" : "простой", () -> c.hudStyle = c.hudStyle == 0 ? 1 : 0),
+                slider("Плотность фона %", () -> c.hudOpacity, v -> c.hudOpacity = v, 0, 100),
+                color("Цвет HUD", () -> c.hudColor, v -> c.hudColor = v),
+                toggle("Минималистичный (простой стиль)", () -> c.hudMinimal, () -> c.hudMinimal = !c.hudMinimal),
                 choice("Двигать и менять размер", () -> "открыть", () -> MinecraftClient.getInstance().setScreen(new ChatScreen("", false))),
-                choice("Позиции HUD", () -> "сбросить", () -> {
+                choice("Позиции", () -> "сбросить", () -> {
                     c.hudPos.clear();
                     c.hudScale.clear();
-                }),
-                module("Авто-бег", "sprint", () -> c.sprint),
-                toggle("Предупреждать о поломке", () -> c.durabilityWarn, () -> c.durabilityWarn = !c.durabilityWarn),
-                toggle("GPS на точку смерти", () -> c.deathPoint, () -> c.deathPoint = !c.deathPoint))));
+                }));
         List<Option> elements = new ArrayList<>();
         for (int e = 0; e < Hud.IDS.length; e++) {
             String id = Hud.IDS[e], name = Hud.NAMES[e];
@@ -96,146 +166,117 @@ public class Menu extends Screen {
                 c.hudColors.put(id, next >= Effects.COLORS.length ? -1 : next);
             }));
         }
-        tabs.add(new Tab("Элементы", elements));
-        tabs.add(new Tab("Бой", List.of(
-                toggle("Счётчик тотемов", () -> c.popCounter, () -> c.popCounter = !c.popCounter),
-                toggle("Перезарядка предметов", () -> c.cooldownHud, () -> c.cooldownHud = !c.cooldownHud),
-                toggle("Круг заряда удара", () -> c.cooldownRing, () -> c.cooldownRing = !c.cooldownRing),
-                toggle("Метка попадания", () -> c.hitMarker, () -> c.hitMarker = !c.hitMarker),
-                toggle("Дистанция последнего удара", () -> c.reachInfo, () -> c.reachInfo = !c.reachInfo),
-                toggle("Цель: здоровье и броня", () -> c.targetExtra, () -> c.targetExtra = !c.targetExtra),
-                toggle("Предупреждать о броне", () -> c.armorWarn, () -> c.armorWarn = !c.armorWarn),
-                toggle("Надписи за серию убийств", () -> c.killBanner, () -> c.killBanner = !c.killBanner),
-                choice("Частицы при ударе", () -> Pvp.PARTICLES[Math.floorMod(c.hitParticle, 9)], () -> c.hitParticle = Math.floorMod(c.hitParticle + 1, 9)),
-                choice("Частицы при крите", () -> Pvp.PARTICLES[Math.floorMod(c.critParticle, 9)], () -> c.critParticle = Math.floorMod(c.critParticle + 1, 9)),
-                choice("Звук удара", () -> Ambient.SOUNDS[Math.floorMod(c.hitSound, Ambient.SOUNDS.length)], () -> {
-                    c.hitSound = Math.floorMod(c.hitSound + 1, Ambient.SOUNDS.length);
-                    Ambient.hitSound(MinecraftClient.getInstance()); // сразу послушать
-                }),
-                slider("Звук: громкость", () -> c.hitVolume, v -> c.hitVolume = v, 10, 100),
-                slider("Звук: высота", () -> c.hitPitch, v -> c.hitPitch = v, 50, 200),
-                toggle("Target ESP: призраки", () -> c.ghostTarget, () -> c.ghostTarget = !c.ghostTarget),
-                toggle("Следы снарядов", () -> c.projectileTrail, () -> c.projectileTrail = !c.projectileTrail),
-                module("Full Bright", "fullbright", () -> c.fullbright))));
-        tabs.add(new Tab("Эффекты", List.of(
-                module("Эффекты убийства", "killeffect", () -> c.killEffect),
-                module("Хитбоксы", "hitbox", () -> c.hitbox),
-                choice("Аура при ударе", () -> AURAS[Math.floorMod(c.hitAura, 9)], () -> c.hitAura = Math.floorMod(c.hitAura + 1, 9)),
-                choice("Эффект убийства", () -> Effects.KILLS[Math.floorMod(c.killStyle, 6)], () -> c.killStyle = Math.floorMod(c.killStyle + 1, 6)),
-                choice("Проверить эффект убийства", () -> "показать", () -> {
-                    var player = MinecraftClient.getInstance().player;
-                    if (player != null) {
-                        Effects.killEffect(MinecraftClient.getInstance(), player.getEyePos().add(player.getRotationVec(1f).multiply(7)));
-                        close();
-                    }
-                }),
-                choice("Анимация удара", () -> Effects.ANIMS[Math.floorMod(c.attackAnim, 6)], () -> c.attackAnim = Math.floorMod(c.attackAnim + 1, 6)),
-                toggle("3D-след взмаха", () -> c.slash3d, () -> c.slash3d = !c.slash3d),
-                toggle("Вспышка тотема", () -> c.totemFx, () -> c.totemFx = !c.totemFx),
-                toggle("Волна при приземлении", () -> c.landWave, () -> c.landWave = !c.landWave),
-                toggle("Падающие звёзды ночью", () -> c.shootingStars, () -> c.shootingStars = !c.shootingStars),
-                toggle("Цифры урона", () -> c.damageNumbers, () -> c.damageNumbers = !c.damageNumbers),
-                module("Кольцо на цели", "targetring", () -> c.targetRing),
-                module("Круги при прыжке", "jumpcircle", () -> c.jumpCircle))));
-        tabs.add(new Tab("Косметика", List.of(
-                module("Нимб", "halo", () -> c.halo),
-                module("Корона", "crown", () -> c.crown),
-                choice("Рога", () -> Cosmetics.HORNS[Math.floorMod(c.horns, 3)], () -> c.horns = Math.floorMod(c.horns + 1, 3)),
-                module("Шарф", "scarf", () -> c.scarf),
-                module("Питомец-дух", "pet", () -> c.pet),
-                module("Кристаллы на орбите", "orbit", () -> c.orbit),
-                module("Конус (шляпа)", "hat", () -> c.hat),
-                module("Плащ", "cape", () -> c.cape),
-                choice("Узор плаща", () -> PATTERNS[Math.floorMod(c.capePattern, 7)], () -> c.capePattern = Math.floorMod(c.capePattern + 1, 7)),
-                module("Крылья", "wings", () -> c.wings),
-                choice("Фурри: уши", () -> EARS[Math.floorMod(c.ears, 5)], () -> c.ears = Math.floorMod(c.ears + 1, 5)),
-                choice("Фурри: хвост", () -> TAILS[Math.floorMod(c.tail, 5)], () -> c.tail = Math.floorMod(c.tail + 1, 5)),
-                toggle("Фурри: носик и усы", () -> c.whiskers, () -> c.whiskers = !c.whiskers),
-                toggle("Фурри: следы лапок", () -> c.paws, () -> c.paws = !c.paws),
-                module("Аура оружия", "aura", () -> c.aura),
-                module("След", "trail", () -> c.trail),
-                color("Цвет косметики", () -> c.cosmeticColor, v -> c.cosmeticColor = v))));
-        tabs.add(new Tab("Конус", List.of(
-                slider("Конус: ширина", () -> c.hatRadius, v -> c.hatRadius = v, 20, 120),
-                slider("Конус: высота", () -> c.hatHeight, v -> c.hatHeight = v, 5, 100),
-                slider("Конус: плотность", () -> c.hatAlpha, v -> c.hatAlpha = v, 30, 255),
-                slider("Конус: грани", () -> c.hatSides, v -> c.hatSides = v, 3, 48))));
-        tabs.add(new Tab("Экран", List.of(
+        modules.add(new Module(3, "Элементы", "показ и цвет каждого", null, null, elements));
+        add(3, "Dynamic Island", "панель сверху", () -> c.island, () -> Modules.toggle("island"));
+        flag(3, "Staff List", "модерация в сети", () -> c.staffList, () -> c.staffList = !c.staffList);
+        add(3, "Горячие клавиши", "список биндов", () -> c.hotkeys, () -> Modules.toggle("hotkeys"));
+        add(3, "Инвентарь", "виден на экране", () -> c.inventory, () -> Modules.toggle("inventory"));
+        flag(3, "Запасы", "тотемы, яблоки, стрелы", () -> c.supplies, () -> c.supplies = !c.supplies);
+        flag(3, "Клавиши WASD", "что нажато", () -> c.keystrokes, () -> c.keystrokes = !c.keystrokes);
+        flag(3, "Пинг и скорость", "соединение и бег", () -> c.netInfo, () -> c.netInfo = !c.netInfo);
+        flag(3, "Статистика", "убийства и смерти", () -> c.stats, () -> c.stats = !c.stats);
+        flag(3, "Компас", "стороны света", () -> c.compass, () -> c.compass = !c.compass);
+        flag(3, "Список модулей", "что включено", () -> c.moduleList, () -> c.moduleList = !c.moduleList);
+        flag(3, "Мало здоровья", "красная тревога", () -> c.healthAlert, () -> c.healthAlert = !c.healthAlert);
+        add(3, "Игроки рядом", "список поблизости", () -> c.social, () -> Modules.toggle("social"));
+
+        // ---------- мир ----------
+        add(4, "Небо", "плавные шейдеры", null, null,
+                choice("Небо", () -> SKIES[Math.floorMod(c.sky, 6)], () -> c.sky = Math.floorMod(c.sky + 1, 6)),
+                flagOption("Падающие звёзды ночью", () -> c.shootingStars, () -> c.shootingStars = !c.shootingStars));
+        add(4, "Погода и время", "только у вас", null, null,
+                choice("Погода", () -> WEATHER[Math.floorMod(c.weather, 5)], () -> c.weather = Math.floorMod(c.weather + 1, 5)),
+                choice("Время суток", () -> Ambient.TIMES[Math.floorMod(c.time, 5)], () -> c.time = Math.floorMod(c.time + 1, 5)),
+                choice("Частицы вокруг", () -> Ambient.PARTICLES[Math.floorMod(c.ambient, 5)], () -> c.ambient = Math.floorMod(c.ambient + 1, 5)));
+        add(4, "Full Bright", "светло в темноте", () -> c.fullbright, () -> Modules.toggle("fullbright"));
+        flag(4, "Подсветка блока", "на который смотрите", () -> c.blockOutline, () -> c.blockOutline = !c.blockOutline);
+        add(4, "GPS", "стрелка и маяк", null, null,
+                flagOption("Маяк на точке", () -> c.gpsBeacon, () -> c.gpsBeacon = !c.gpsBeacon),
+                flagOption("Точка смерти", () -> c.deathPoint, () -> c.deathPoint = !c.deathPoint),
+                color("Цвет GPS", () -> c.gpsColor, v -> c.gpsColor = v));
+        add(4, "Огонь на экране", "не закрывает обзор", null, null,
+                slider("Опустить %", () -> c.lowFire, v -> c.lowFire = v, 0, 100));
+        flag(4, "Без тряски", "камера при уроне", () -> c.noHurtCam, () -> c.noHurtCam = !c.noHurtCam);
+
+        // ---------- серверы ----------
+        add(5, "Режим сервера", "прячет рискованные функции", null, null,
+                choice("Когда включать", () -> ServerHelper.MODES[Math.floorMod(c.safeMode, 3)], () -> c.safeMode = Math.floorMod(c.safeMode + 1, 3)));
+        flag(5, "Ивенты из чата", "уведомление и звук", () -> c.eventAlerts, () -> c.eventAlerts = !c.eventAlerts);
+        flag(5, "Мои таймеры", ".timer 10 название", () -> c.timers, () -> c.timers = !c.timers);
+        flag(5, "Экран серверов", "в стиле PS5", () -> c.ps5Servers, () -> c.ps5Servers = !c.ps5Servers);
+
+        // ---------- новый год ----------
+        add(6, "Новый год", "оформление мода", () -> c.newYear, () -> Modules.toggle("newyear"),
+                flagOption("Лёгкое (слабый ПК)", () -> c.liteFestive, () -> c.liteFestive = !c.liteFestive),
+                flagOption("Новогоднее главное меню", () -> c.nyMenu, () -> c.nyMenu = !c.nyMenu),
+                flagOption("Отсчёт до Нового года", () -> c.countdown, () -> c.countdown = !c.countdown));
+        add(6, "3D-ёлка", "ставится перед вами", () -> c.tree, () -> Modules.toggle("tree"));
+        add(6, "Шапка Санты", "видна в F5", () -> c.santaHat, () -> Modules.toggle("santahat"));
+        add(6, "Салют", "в небе вокруг", () -> c.salute, () -> Modules.toggle("salute"));
+        add(6, "Снег", "падает и лежит на траве", () -> c.weather == 4, () -> c.weather = c.weather == 4 ? 0 : 4);
+
+        // ---------- настройки ----------
+        add(7, "Цвет меню", "акцент", null, null, color("Цвет", () -> c.menuAccent, v -> c.menuAccent = v));
+        add(7, "Руки", "положение и размер", null, null,
+                slider("X", () -> c.handX, v -> c.handX = v, -100, 100),
+                slider("Y", () -> c.handY, v -> c.handY = v, -100, 100),
+                slider("Z", () -> c.handZ, v -> c.handZ = v, -100, 100),
+                slider("Размер", () -> c.handScale, v -> c.handScale = v, 30, 200),
+                slider("Поворот X", () -> c.handRotX, v -> c.handRotX = v, -180, 180),
+                slider("Поворот Y", () -> c.handRotY, v -> c.handRotY = v, -180, 180),
+                slider("Поворот Z", () -> c.handRotZ, v -> c.handRotZ = v, -180, 180),
+                choice("Всё о руках", () -> "сбросить", () -> {
+                    c.handX = c.handY = c.handZ = c.handRotX = c.handRotY = c.handRotZ = 0;
+                    c.handScale = c.swingSpeed = 100;
+                }));
+        add(7, "Экран", "формат и приближение", null, null,
                 choice("Соотношение сторон", () -> Screens.ASPECTS[Math.floorMod(c.aspect, 5)], () -> c.aspect = Math.floorMod(c.aspect + 1, 5)),
                 slider("Своё соотношение x100", () -> c.aspectCustom, v -> {
                     c.aspectCustom = v;
                     c.aspect = 4;
                 }, 100, 250),
-                slider("Zoom (клавиша C)", () -> c.zoom, v -> c.zoom = v, 2, 10))));
-        tabs.add(new Tab("Руки", List.of(
-                slider("Рука: X", () -> c.handX, v -> c.handX = v, -100, 100),
-                slider("Рука: Y", () -> c.handY, v -> c.handY = v, -100, 100),
-                slider("Рука: Z", () -> c.handZ, v -> c.handZ = v, -100, 100),
-                slider("Рука: размер", () -> c.handScale, v -> c.handScale = v, 30, 200),
-                slider("Поворот X", () -> c.handRotX, v -> c.handRotX = v, -180, 180),
-                slider("Поворот Y", () -> c.handRotY, v -> c.handRotY = v, -180, 180),
-                slider("Поворот Z", () -> c.handRotZ, v -> c.handRotZ = v, -180, 180),
-                slider("Скорость взмаха", () -> c.swingSpeed, v -> c.swingSpeed = v, 30, 300),
-                choice("Всё о руках", () -> "сбросить", () -> {
-                    c.handX = c.handY = c.handZ = c.handRotX = c.handRotY = c.handRotZ = 0;
-                    c.handScale = c.swingSpeed = 100;
-                }))));
-        tabs.add(new Tab("Ещё", List.of(
-                module("Dynamic Island", "island", () -> c.island),
-                module("Social: игроки рядом", "social", () -> c.social),
-                module("Hotkeys: список биндов", "hotkeys", () -> c.hotkeys),
-                module("Inventory HUD", "inventory", () -> c.inventory),
-                module("Hit Range: круг удара", "hitrange", () -> c.hitRange),
-                module("Анимации интерфейса", "animations", () -> c.animations),
-                choice("Небо", () -> SKIES[Math.floorMod(c.sky, 6)], () -> c.sky = Math.floorMod(c.sky + 1, 6)),
-                toggle("Клавиши WASD на экране", () -> c.keystrokes, () -> c.keystrokes = !c.keystrokes),
-                toggle("Статистика сессии", () -> c.stats, () -> c.stats = !c.stats),
-                toggle("Компас", () -> c.compass, () -> c.compass = !c.compass),
-                toggle("Серверы в стиле PS5", () -> c.ps5Servers, () -> c.ps5Servers = !c.ps5Servers))));
-        tabs.add(new Tab("Новый год", List.of(
-                module("Новогоднее оформление", "newyear", () -> c.newYear),
-                toggle("Лёгкое оформление (слабый ПК)", () -> c.liteFestive, () -> c.liteFestive = !c.liteFestive),
-                toggle("Отсчёт до Нового года", () -> c.countdown, () -> c.countdown = !c.countdown),
-                module("3D-ёлка (ставится перед вами)", "tree", () -> c.tree),
-                module("Шапка Санты (вид F5)", "santahat", () -> c.santaHat),
-                module("Салют в небе", "salute", () -> c.salute),
-                toggle("Новогоднее главное меню", () -> c.nyMenu, () -> c.nyMenu = !c.nyMenu),
-                choice("Снег в мире", () -> c.weather == 4 ? "идёт" : "выкл", () -> c.weather = c.weather == 4 ? 0 : 4))));
-        tabs.add(new Tab("Мир", List.of(
-                toggle("Подсветка блока", () -> c.blockOutline, () -> c.blockOutline = !c.blockOutline),
-                toggle("Маяк на точке GPS", () -> c.gpsBeacon, () -> c.gpsBeacon = !c.gpsBeacon),
-                slider("Огонь на экране: опустить %", () -> c.lowFire, v -> c.lowFire = v, 0, 100),
-                toggle("Без тряски при уроне", () -> c.noHurtCam, () -> c.noHurtCam = !c.noHurtCam),
-                choice("Время суток", () -> Ambient.TIMES[Math.floorMod(c.time, 5)], () -> c.time = Math.floorMod(c.time + 1, 5)),
-                choice("Частицы вокруг", () -> Ambient.PARTICLES[Math.floorMod(c.ambient, 5)], () -> c.ambient = Math.floorMod(c.ambient + 1, 5)),
-                choice("Погода", () -> WEATHER[Math.floorMod(c.weather, 5)], () -> c.weather = Math.floorMod(c.weather + 1, 5)),
-                module("FPS Boost", "fpsboost", () -> c.fpsBoost),
+                slider("Zoom (клавиша C)", () -> c.zoom, v -> c.zoom = v, 2, 10));
+        add(7, "Анимации меню", "чат, таб, хотбар", () -> c.animations, () -> Modules.toggle("animations"));
+        flag(7, "Поломка предмета", "предупреждать", () -> c.durabilityWarn, () -> c.durabilityWarn = !c.durabilityWarn);
+        add(7, "FPS Boost", "лёгкая графика", () -> c.fpsBoost, () -> Modules.toggle("fpsboost"),
                 choice("Слабый ПК", () -> "применить", () -> Optimizer.apply(false)),
-                choice("Очень слабый ПК", () -> "применить", () -> Optimizer.apply(true)))));
+                choice("Очень слабый ПК", () -> "применить", () -> Optimizer.apply(true)));
+    }
+
+    private void add(int category, String name, String info, Supplier<Boolean> on, Runnable click, Option... settings) {
+        modules.add(new Module(category, name, info, on, click, List.of(settings)));
+    }
+
+    private void flag(int category, String name, String info, Supplier<Boolean> on, Runnable click) {
+        add(category, name, info, on, click);
+    }
+
+    private static Option flagOption(String name, Supplier<Boolean> on, Runnable click) {
+        return toggle(name, on, click);
     }
 
     @Override
     protected void init() {
         search = new TextFieldWidget(textRenderer, left() + W - 142, top() + 9, 132, 16, Text.literal("Поиск"));
-        search.setPlaceholder(Text.literal("Поиск..."));
         search.setText(query);
         search.setChangedListener(text -> {
             query = text;
+            opened = null;
             scroll = 0;
         });
         addDrawableChild(search); // принимает ввод, а рисуем поле сами
         setInitialFocus(search);
     }
 
-    /** Пункты текущего раздела или результаты поиска по всем разделам. */
-    private List<Option> shown() {
+    /** Модули раздела или результаты поиска по всем разделам. */
+    private List<Module> shown() {
         String q = query.trim().toLowerCase(Locale.ROOT);
-        if (q.isEmpty()) return tabs.get(tab).options();
-        List<Option> found = new ArrayList<>();
-        for (Tab t : tabs) {
-            for (Option o : t.options()) {
-                if (o.name.toLowerCase(Locale.ROOT).contains(q)) found.add(o);
-            }
+        List<Module> found = new ArrayList<>();
+        for (Module m : modules) {
+            boolean match = q.isEmpty() ? m.category() == tab
+                    : (m.name() + " " + m.info()).toLowerCase(Locale.ROOT).contains(q)
+                    || m.settings().stream().anyMatch(o -> o.name.toLowerCase(Locale.ROOT).contains(q));
+            if (match) found.add(m);
         }
         return found;
     }
@@ -280,16 +321,16 @@ public class Menu extends Screen {
 
     private int left() { return (width - W) / 2; }
     private int top() { return (height - H) / 2; }
-    private int listX() { return left() + SIDE + 10; }
-    private int listY() { return top() + 34; }
-    private int visible() { return (H - 42) / ROW; }
-    private int rowWidth() { return W - SIDE - 20; }
-
-    // ---------- плавность и свой шрифт ----------
+    private int listX() { return left() + SIDE + 8; }
+    private int listY() { return top() + 36; }
+    private int listWidth() { return W - SIDE - 16; }
+    private int cardWidth() { return (listWidth() - 6) / 2; }
+    private int visibleCards() { return 5; }
+    private int visibleRows() { return 7; }
 
     private static final Style FONT = Style.EMPTY.withFont(new StyleSpriteSource.Font(Identifier.of("nedotroga_nv", "ui")));
-    private final Map<Option, Float> knobs = new HashMap<>();
-    private final Map<Option, Float> hovers = new HashMap<>();
+    private final Map<Object, Float> knobs = new HashMap<>();
+    private final Map<Object, Float> hovers = new HashMap<>();
     private float open, tabY = -1, scrollNow, step, fade = 1f;
     private long lastFrame;
 
@@ -349,9 +390,22 @@ public class Menu extends Screen {
         g.getMatrices().popMatrix();
     }
 
+    private void small(DrawContext g, String value, float x, float y, int color) {
+        g.getMatrices().pushMatrix();
+        g.getMatrices().translate(x, y);
+        g.getMatrices().scale(0.8f, 0.8f);
+        text(g, value, 0, 0, color);
+        g.getMatrices().popMatrix();
+    }
+
+    private String fit(String value, int max) {
+        while (value.length() > 1 && textWidth(value) > max) value = value.substring(0, value.length() - 1);
+        return value;
+    }
+
     @Override
     public void renderBackground(DrawContext g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, width, height, (int) (0x80 * open) << 24);
+        g.fill(0, 0, width, height, (int) (0x90 * open) << 24);
     }
 
     @Override
@@ -364,7 +418,6 @@ public class Menu extends Screen {
         float smooth = 1 - (1 - open) * (1 - open) * (1 - open);
         fade = smooth;
 
-        // окно мягко «выплывает» из центра
         g.getMatrices().pushMatrix();
         g.getMatrices().translate(width / 2f, height / 2f);
         g.getMatrices().scale(0.9f + 0.1f * smooth, 0.9f + 0.1f * smooth);
@@ -372,41 +425,88 @@ public class Menu extends Screen {
 
         Config c = Config.I;
         int x = left(), y = top();
-        round(g, x, y, W, H, 10, BG);
-        round(g, x + 4, y + 4, SIDE - 6, H - 8, 8, SIDEBAR);
-        text(g, "NEDOTROGA", x + 12, y + 9, accent());
-        text(g, "Visuals-NV", x + 12, y + 20, GRAY);
+        round(g, x - 1, y - 1, W + 2, H + 2, 12, (accent() & 0xFFFFFF) | 0x50000000);
+        round(g, x, y, W, H, 11, BG);
+        round(g, x + 4, y + 4, SIDE - 4, H - 8, 9, SIDEBAR);
+        round(g, x + 11, y + 10, 18, 18, 6, accent());
+        text(g, "NV", x + 14, y + 14, WHITE);
+        text(g, "Nedotroga", x + 34, y + 10, WHITE);
+        small(g, "Visuals", x + 34, y + 21, GRAY);
 
-        float wantedTab = y + 34 + tab * 18;
+        float wantedTab = y + 36 + tab * 22;
         tabY = tabY < 0 ? wantedTab : ease(tabY, wantedTab);
-        round(g, x + 8, tabY, SIDE - 14, 17, 5, HOVER);
-        round(g, x + 10, tabY + 4, 2, 9, 1, accent());
-        for (int i = 0; i < tabs.size(); i++) {
-            text(g, tabs.get(i).name(), x + 17, y + 37 + i * 18, i == tab ? WHITE : GRAY);
+        if (query.isBlank()) {
+            round(g, x + 9, tabY, SIDE - 14, 19, 6, HOVER);
+            round(g, x + 11, tabY + 5, 2, 9, 1, accent());
         }
-        text(g, query.isBlank() ? tabs.get(tab).name() : "Найдено", listX(), y + 12, WHITE);
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            text(g, CATEGORIES[i], x + 19, y + 41 + i * 22, i == tab && query.isBlank() ? WHITE : GRAY);
+        }
 
-        // поле поиска
-        int sx = left() + W - 142, sy = top() + 8;
+        // заголовок и поиск
+        String title = opened != null ? "‹  " + opened.name() : query.isBlank() ? CATEGORIES[tab] : "Найдено";
+        text(g, title, listX() + 2, y + 13, WHITE);
+        int sx = x + W - 142, sy = y + 8;
         round(g, sx, sy, 132, 18, 7, search.isFocused() ? HOVER : CARD);
-        String typed = query.length() > 22 ? query.substring(query.length() - 22) : query;
+        String typed = query.length() > 20 ? query.substring(query.length() - 20) : query;
         boolean cursor = search.isFocused() && (System.currentTimeMillis() / 500) % 2 == 0;
-        text(g, query.isEmpty() && !search.isFocused() ? "Поиск..." : typed + (cursor ? "|" : ""), sx + 8, sy + 4,
+        text(g, query.isEmpty() ? (cursor ? "|" : "Поиск...") : typed + (cursor ? "|" : ""), sx + 8, sy + 4,
                 query.isEmpty() ? GRAY : WHITE);
 
-        List<Option> options = shown();
         scrollNow = ease(scrollNow, scroll);
-        g.enableScissor(listX(), listY(), listX() + rowWidth(), listY() + visible() * ROW);
-        for (int i = 0; i < options.size(); i++) {
-            float ry = listY() + (i - scrollNow) * ROW;
-            if (ry <= listY() - ROW || ry >= listY() + visible() * ROW) continue;
-            row(g, options.get(i), listX(), ry, rowWidth(), mouseX, mouseY);
-        }
-        g.disableScissor();
-        if (c.newYear) Festive.garland(g, x + 6, y - 14, W - 12);
+        if (opened == null) cards(g, mouseX, mouseY);
+        else settings(g, mouseX, mouseY);
+
+        String hint = opened != null ? "Esc или ПКМ: назад"
+                : ServerHelper.safe() ? "Режим сервера: рискованные функции отключены" : "ЛКМ: вкл/выкл    ПКМ: настройки";
+        small(g, hint, listX() + 2, y + H - 12, ServerHelper.safe() ? 0xFFFFC43D : GRAY);
+        if (c.newYear) Festive.garland(g, x + 6, y - 16, W - 12);
         g.getMatrices().popMatrix();
     }
 
+    private void cards(DrawContext g, int mouseX, int mouseY) {
+        List<Module> list = shown();
+        g.enableScissor(listX(), listY(), listX() + listWidth(), listY() + visibleCards() * CARD_H);
+        for (int i = 0; i < list.size(); i++) {
+            Module m = list.get(i);
+            int cx = listX() + (i % 2) * (cardWidth() + 6), cw = cardWidth();
+            float cy = listY() + (i / 2 - scrollNow) * CARD_H;
+            if (cy <= listY() - CARD_H || cy >= listY() + visibleCards() * CARD_H) continue;
+            boolean over = mouseX >= cx && mouseX < cx + cw && mouseY >= cy && mouseY < cy + CARD_H - 4;
+            float hover = ease(hovers.getOrDefault(m, 0f), over ? 1f : 0f);
+            hovers.put(m, hover);
+            boolean on = m.on() != null && m.on().get();
+            float k = ease(knobs.getOrDefault(m, on ? 1f : 0f), on ? 1f : 0f);
+            knobs.put(m, k);
+
+            round(g, cx, cy, cw, CARD_H - 4, 8, blend(blend(CARD, HOVER, hover), 0xFF000000 | accent(), k * 0.16f));
+            round(g, cx, cy + 10, 2, 16, 1, blend(0x00000000, accent(), k));
+            g.getMatrices().pushMatrix();
+            g.getMatrices().translate(0, cy);
+            text(g, fit(m.name(), cw - (m.on() != null ? 40 : 22)), cx + 9, 7, WHITE);
+            small(g, fit(m.info(), (int) ((cw - 18) / 0.8f)), cx + 9, 22, GRAY);
+            if (m.on() != null) {
+                round(g, cx + cw - 29, 6.5f, 21, 11, 5.5f, blend(0xFF333344, accent(), k));
+                round(g, cx + cw - 27.5f + 10 * k, 8, 8, 8, 4, WHITE);
+                if (!m.settings().isEmpty()) small(g, "•••", cx + cw - 22, 21, GRAY);
+            } else {
+                text(g, "›", cx + cw - 13, 7, accent());
+            }
+            g.getMatrices().popMatrix();
+        }
+        g.disableScissor();
+    }
+
+    private void settings(DrawContext g, int mouseX, int mouseY) {
+        List<Option> options = opened.settings();
+        g.enableScissor(listX(), listY(), listX() + listWidth(), listY() + visibleRows() * ROW);
+        for (int i = 0; i < options.size(); i++) {
+            float ry = listY() + (i - scrollNow) * ROW;
+            if (ry <= listY() - ROW || ry >= listY() + visibleRows() * ROW) continue;
+            row(g, options.get(i), listX(), ry, listWidth(), mouseX, mouseY);
+        }
+        g.disableScissor();
+    }
     private void row(DrawContext g, Option o, int rx, float ry, int rw, int mouseX, int mouseY) {
         boolean over = mouseX >= rx && mouseX < rx + rw && mouseY >= ry && mouseY < ry + ROW - 3;
         float hover = ease(hovers.getOrDefault(o, 0f), over ? 1f : 0f);
@@ -439,36 +539,62 @@ public class Menu extends Screen {
     }
 
     private void slide(Option o, double mouseX) {
-        double k = MathHelper.clamp((mouseX - (listX() + rowWidth() - 110)) / 74.0, 0, 1);
+        double k = MathHelper.clamp((mouseX - (listX() + listWidth() - 110)) / 74.0, 0, 1);
         o.set.accept(o.min + (int) Math.round(k * (o.max - o.min)));
+    }
+
+    private void open(Module module) {
+        opened = module;
+        scroll = 0;
+        scrollNow = 0;
     }
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
         double mx = click.x(), my = click.y();
-        for (int i = 0; i < tabs.size(); i++) {
-            int ty = top() + 34 + i * 18;
-            if (mx >= left() && mx < left() + SIDE && my >= ty && my < ty + 17) {
+        boolean rightButton = click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            int ty = top() + 36 + i * 22;
+            if (mx >= left() && mx < left() + SIDE && my >= ty && my < ty + 19) {
                 tab = i;
-                scroll = 0;
-                scrollNow = 0;
                 search.setText("");
+                open(null);
                 return true;
             }
         }
-        if (mx >= listX() && mx < listX() + rowWidth() && my >= listY() && my < listY() + visible() * ROW) {
-            int i = (int) ((my - listY()) / ROW + scrollNow);
-            List<Option> options = shown();
-            if (i >= 0 && i < options.size()) {
-                Option o = options.get(i);
-                if (o.kind == Kind.SLIDER) {
-                    dragged = o;
-                    slide(o, mx);
-                } else {
-                    o.click.run();
+        if (opened != null && (rightButton || (my < listY() && my >= top() && mx >= listX() && mx < left() + W - 146))) {
+            open(null);
+            return true;
+        }
+        if (mx >= listX() && mx < listX() + listWidth() && my >= listY() && my < listY() + visibleCards() * CARD_H) {
+            if (opened == null) {
+                int column = mx < listX() + cardWidth() + 3 ? 0 : 1;
+                int i = (int) ((my - listY()) / CARD_H + scrollNow) * 2 + column;
+                List<Module> list = shown();
+                if (i >= 0 && i < list.size()) {
+                    Module m = list.get(i);
+                    int cx = listX() + column * (cardWidth() + 6);
+                    double inside = (my - listY()) + scrollNow * CARD_H - (i / 2) * CARD_H;
+                    boolean dots = mx >= cx + cardWidth() - 30 && inside >= 19;
+                    if (!m.settings().isEmpty() && (rightButton || dots || m.on() == null)) open(m);
+                    else if (m.on() != null && !rightButton) m.click().run();
+                    Config.save();
+                    return true;
                 }
-                Config.save();
-                return true;
+            } else if (my < listY() + visibleRows() * ROW) {
+                int i = (int) ((my - listY()) / ROW + scrollNow);
+                List<Option> options = opened.settings();
+                if (i >= 0 && i < options.size()) {
+                    Option o = options.get(i);
+                    if (o.kind == Kind.SLIDER) {
+                        dragged = o;
+                        slide(o, mx);
+                    } else {
+                        o.click.run();
+                    }
+                    Config.save();
+                    return true;
+                }
             }
         }
         return super.mouseClicked(click, doubled);
@@ -492,13 +618,18 @@ public class Menu extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        int max = Math.max(0, shown().size() - visible());
+        int max = opened == null ? Math.max(0, (shown().size() + 1) / 2 - visibleCards())
+                : Math.max(0, opened.settings().size() - visibleRows());
         scroll = MathHelper.clamp(scroll - (int) Math.signum(vertical), 0, max);
         return true;
     }
 
     @Override
     public boolean keyPressed(KeyInput input) {
+        if (input.getKeycode() == GLFW.GLFW_KEY_ESCAPE && opened != null) {
+            open(null);
+            return true;
+        }
         if (input.getKeycode() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
             close();
             return true;

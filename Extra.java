@@ -30,7 +30,10 @@ public final class Extra {
             }
         });
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!overlay) chatTime = System.currentTimeMillis();
+            if (!overlay) {
+                chatTime = System.currentTimeMillis();
+                ServerHelper.chat(message.getString());
+            }
         });
         ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, time) -> chatTime = System.currentTimeMillis());
     }

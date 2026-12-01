@@ -118,7 +118,7 @@ public class ServersScreen extends Screen {
             Festive.garland(g, 0, 0, width);
             text(g, Festive.countdown(), 24, 36, 1f, 0xFFFFE6A8);
         }
-        text(g, "← →  выбор    Enter  играть    Esc  назад", 24, height - 14, 1f, 0xFF8FA6D8);
+        text(g, "Стрелки: выбор    Enter: играть    Esc: назад", 24, height - 14, 1f, 0xFF8FA6D8);
     }
 
     private int buttonX(int i) {

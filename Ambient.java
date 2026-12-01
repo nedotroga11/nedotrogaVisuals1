@@ -41,7 +41,7 @@ public final class Ambient {
                         p.getY() + RANDOM.nextDouble() * 6, p.getZ() + RANDOM.nextDouble() * 24 - 12, 0, 0.005, 0);
             }
         }
-        if (c.projectileTrail) {
+        if (c.projectileTrail && !ServerHelper.safe()) {
             for (Entity e : mc.world.getEntities()) {
                 if (e instanceof ProjectileEntity && e.getVelocity().lengthSquared() > 0.05) {
                     mc.world.addParticleClient(ParticleTypes.END_ROD, true, true, e.getX(), e.getY(), e.getZ(), 0, 0, 0);

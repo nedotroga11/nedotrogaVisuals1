@@ -70,7 +70,7 @@ public final class Pvp {
         lastHurt = p.hurtTime;
 
         // full bright: бесконечное ночное зрение только на вашей стороне
-        if (Config.I.fullbright) {
+        if (Config.I.fullbright && !ServerHelper.safe()) {
             if (!p.hasStatusEffect(StatusEffects.NIGHT_VISION)) {
                 p.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION, -1, 0, false, false, false));
                 gaveVision = true;

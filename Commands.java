@@ -15,7 +15,7 @@ public final class Commands {
             case ".help" -> {
                 NedotrogaClient.say(".bind <клавиша> <модуль> | .bind remove <модуль> | .bind list");
                 NedotrogaClient.say(".gps <x> <z> | .gps here | .gps off");
-                NedotrogaClient.say(".toggle <модуль> | .coords | .hud reset | T + мышь: двигать HUD | .friend add <ник> | .staff add <ник> | .tree [off] | .salute");
+                NedotrogaClient.say(".toggle <модуль> | .coords | .hud reset | T + мышь: двигать HUD | .friend add <ник> | .staff add <ник> | .tree [off] | .salute | .timer <мин> [название] | .gps event");
                 NedotrogaClient.say("Модули: " + String.join(", ", Modules.NAMES));
             }
             case ".hud" -> {
@@ -44,6 +44,18 @@ public final class Commands {
                 NedotrogaClient.say(Modules.toggle("tree"));
             }
             case ".salute" -> Winter.launch(MinecraftClient.getInstance());
+            case ".timer" -> {
+                if (a.length > 1 && a[1].equals("clear")) {
+                    ServerHelper.clearTimers();
+                    NedotrogaClient.say("Таймеры убраны");
+                } else if (a.length > 1 && a[1].matches("\\d{1,3}")) {
+                    String name = a.length > 2 ? a[2] : "таймер";
+                    ServerHelper.addTimer(Integer.parseInt(a[1]), name);
+                    NedotrogaClient.say("Таймер «" + name + "» на " + a[1] + " мин");
+                } else {
+                    NedotrogaClient.say(".timer <минуты> [название] | .timer clear");
+                }
+            }
             case ".friend" -> {
                 Config c = Config.I;
                 if (a.length == 3 && a[1].equals("add")) {
@@ -98,7 +110,11 @@ public final class Commands {
         Config c = Config.I;
         var p = MinecraftClient.getInstance().player;
         try {
-            if (a.length == 2 && a[1].equals("off")) {
+            if (a.length == 2 && a[1].equals("event") && ServerHelper.eventPoint() != null) {
+                c.gpsX = ServerHelper.eventPoint()[0];
+                c.gpsZ = ServerHelper.eventPoint()[1];
+                c.gpsOn = true;
+            } else if (a.length == 2 && a[1].equals("off")) {
                 c.gpsOn = false;
             } else if (a.length == 2 && a[1].equals("here") && p != null) {
                 c.gpsX = (int) Math.floor(p.getX());

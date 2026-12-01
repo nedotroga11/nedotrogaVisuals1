@@ -50,8 +50,8 @@ public final class Render {
             if (Config.I.blockOutline) blockOutline(mc);
             if (Config.I.gpsOn && Config.I.gpsBeacon) beacon(mc, f);
             if (Config.I.sky == 1 || Config.I.sky == 3) stars(mc, f);
-            if (Config.I.hitRange) hitRange(mc, f);
-            if (Config.I.hitbox) hitboxes(mc, f);
+            if (Config.I.hitRange && !ServerHelper.safe()) hitRange(mc, f);
+            if (Config.I.hitbox && !ServerHelper.safe()) hitboxes(mc, f);
             if (Config.I.targetRing) targetRing(f);
             cosmetics(mc, f);
             trail();
