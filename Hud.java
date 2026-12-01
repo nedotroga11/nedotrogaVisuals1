@@ -25,8 +25,8 @@ import java.util.Map;
 
 /** HUD. Открой чат (T) и перетаскивай элементы мышью. Вид настраивается в меню. */
 public final class Hud {
-    public static final String[] IDS = {"main", "coords", "armor", "cps", "target", "effects", "combo", "gps", "hotkeys", "social", "inventory", "keys", "stats", "compass", "staff", "net", "newyear", "supplies", "modules"};
-    public static final String[] NAMES = {"Название", "Координаты", "Броня", "CPS", "Цель", "Эффекты", "Серия ударов", "GPS", "Горячие клавиши", "Игроки рядом", "Инвентарь", "Клавиши WASD", "Статистика", "Компас", "Staff List", "Пинг и скорость", "До Нового года", "Запасы", "Список модулей"};
+    public static final String[] IDS = {"main", "coords", "armor", "cps", "target", "effects", "combo", "gps", "hotkeys", "social", "inventory", "keys", "stats", "compass", "staff", "net", "newyear", "supplies", "modules", "pops", "reach", "cooldowns"};
+    public static final String[] NAMES = {"Название", "Координаты", "Броня", "CPS", "Цель", "Эффекты", "Серия ударов", "GPS", "Горячие клавиши", "Игроки рядом", "Инвентарь", "Клавиши WASD", "Статистика", "Компас", "Staff List", "Пинг и скорость", "До Нового года", "Запасы", "Список модулей", "Тотемы", "Дистанция удара", "Перезарядка"};
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final int WHITE = 0xFFFFFFFF;
     private static String dragging;
@@ -142,7 +142,40 @@ public final class Hud {
             for (String name : Modules.NAMES) if (Modules.isOn(name)) on.add(name);
             list(g, mc, "modules", w - 100, 6, "Модули", on);
         }
+        if (Config.I.popCounter) {
+            List<String> pops = Combat.popLines();
+            if (!pops.isEmpty() || edit) list(g, mc, "pops", w - 100, 90, "Тотемы", pops);
+        }
+        if (Config.I.reachInfo) text(g, mc, "reach", midX + 20, midY + 42, Combat.reachLine());
+        if (Config.I.cooldownHud) cooldowns(g, mc, midX - 60, midY + 48);
+        Combat.hud(g, mc);
         wasDown = down;
+    }
+
+    /** Предметы из быстрого доступа, которые ещё перезаряжаются. */
+    private static void cooldowns(DrawContext g, MinecraftClient mc, int defX, int defY) {
+        if (!shown("cooldowns")) return;
+        var manager = mc.player.getItemCooldownManager();
+        List<ItemStack> waiting = new ArrayList<>();
+        List<Item> seen = new ArrayList<>();
+        for (int i = 0; i <= 9; i++) {
+            ItemStack stack = i == 9 ? mc.player.getOffHandStack() : mc.player.getInventory().getStack(i);
+            if (stack.isEmpty() || seen.contains(stack.getItem())) continue;
+            seen.add(stack.getItem());
+            if (manager.getCooldownProgress(stack, 0f) > 0f) waiting.add(stack);
+        }
+        if (waiting.isEmpty() && !edit) return;
+        int boxWidth = Math.max(1, waiting.size()) * 46 + 8;
+        int[] pos = place(g, mc, "cooldowns", defX, defY, boxWidth, 20);
+        box(g, pos[0], pos[1], boxWidth, 20, accent("cooldowns"));
+        int x = pos[0] + 6;
+        for (ItemStack stack : waiting) {
+            g.drawItem(stack, x, pos[1] + 2);
+            g.drawTextWithShadow(mc.textRenderer, (int) Math.ceil(manager.getCooldownProgress(stack, 0f) * 100) + "%",
+                    x + 19, pos[1] + 6, WHITE);
+            x += 46;
+        }
+        g.getMatrices().popMatrix();
     }
 
     /** Сколько осталось тотемов, золотых яблок и стрел. */
@@ -336,13 +369,26 @@ public final class Hud {
         LivingEntity target = mc.targetedEntity instanceof LivingEntity l ? l : null;
         if (target == null && !edit) return;
         int w = 130;
-        int[] pos = place(g, mc, "target", defX, defY, w, 28);
-        box(g, pos[0], pos[1], w, 28, accent("target"));
+        boolean extra = Config.I.targetExtra && target != null;
+        int boxHeight = extra ? 56 : 28;
+        int[] pos = place(g, mc, "target", defX, defY, w, boxHeight);
+        box(g, pos[0], pos[1], w, boxHeight, accent("target"));
         float part = target == null ? 1f : MathHelper.clamp(target.getHealth() / target.getMaxHealth(), 0f, 1f);
         g.drawTextWithShadow(mc.textRenderer, target == null ? "Цель" : target.getName().getString(),
                 pos[0] + 7, pos[1] + 6, WHITE);
         Ui.round(g, pos[0] + 7, pos[1] + 19, w - 13, 4, 2, 0x80000000);
         Ui.round(g, pos[0] + 7, pos[1] + 19, (w - 13) * part, 4, 2, accent("target"));
+        if (extra) {
+            g.drawTextWithShadow(mc.textRenderer, String.format("❤ %.1f   %.1f м", target.getHealth() + target.getAbsorptionAmount(),
+                    mc.player.distanceTo(target)), pos[0] + 7, pos[1] + 27, WHITE);
+            int x = pos[0] + 7;
+            for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST,
+                    EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND}) {
+                ItemStack stack = target.getEquippedStack(slot);
+                if (!stack.isEmpty()) g.drawItem(stack, x, pos[1] + 38);
+                x += 18;
+            }
+        }
         g.getMatrices().popMatrix();
     }
 

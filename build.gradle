@@ -28,4 +28,8 @@ processResources {
     from(files('ui.ttf', 'ui.json', 'OFL.txt')) {
         into 'assets/nedotroga_nv/font'
     }
+    // новогодние картинки
+    from(files('ny_bg.png', 'ny_garland.png', 'ny_flake.png', 'ny_glow.png')) {
+        into 'assets/nedotroga_nv/textures/gui'
+    }
 }

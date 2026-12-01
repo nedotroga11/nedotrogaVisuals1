@@ -46,6 +46,7 @@ public final class Render {
             for (Effects.Blast blast : Effects.BLASTS) blast(blast, f);
             Extra.frame(mc);
             Winter.frame(mc, f);
+            Cosmetics.frame(mc, f);
             if (Config.I.blockOutline) blockOutline(mc);
             if (Config.I.gpsOn && Config.I.gpsBeacon) beacon(mc, f);
             if (Config.I.sky == 1 || Config.I.sky == 3) stars(mc, f);
@@ -60,7 +61,7 @@ public final class Render {
         }
     }
 
-    private static void quad(Vec3d a, Vec3d b, Vec3d c, Vec3d d, int argb) {
+    static void quad(Vec3d a, Vec3d b, Vec3d c, Vec3d d, int argb) {
         DrawStyle style = DrawStyle.filled(argb);
         GizmoDrawing.quad(a, b, c, d, style);
         GizmoDrawing.quad(d, c, b, a, style); // видно с обеих сторон
@@ -118,7 +119,7 @@ public final class Render {
     }
 
     /** Брусок из двух перекрещенных полос. */
-    private static void beam(Vec3d a, Vec3d b, double half, int color) {
+    static void beam(Vec3d a, Vec3d b, double half, int color) {
         Vec3d dir = b.subtract(a).normalize();
         Vec3d u = dir.crossProduct(Math.abs(dir.y) > 0.9 ? new Vec3d(1, 0, 0) : UP).normalize().multiply(half);
         Vec3d v = dir.crossProduct(u).normalize().multiply(half);
@@ -516,7 +517,7 @@ public final class Render {
 
     // ---------- взрыв ----------
 
-    private static void sphere(Vec3d center, double radius, int color) {
+    static void sphere(Vec3d center, double radius, int color) {
         for (int i = 0; i < 8; i++) {
             double lat1 = -Math.PI / 2 + i * Math.PI / 8, lat2 = lat1 + Math.PI / 8;
             Vec3d low = center.add(0, Math.sin(lat1) * radius, 0), high = center.add(0, Math.sin(lat2) * radius, 0);

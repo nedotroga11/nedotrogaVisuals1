@@ -1,18 +1,28 @@
 package ru.nedotroga.nv;
 
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.util.Identifier;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.Random;
 
-/** Новогоднее оформление экранов: хвойная гирлянда с лампочками и мягкий снегопад. */
+/**
+ * Новогоднее оформление экранов. Пейзаж и гирлянда — готовые картинки,
+ * поэтому почти не нагружают игру.
+ */
 public final class Festive {
-    private static final int[] BULBS = {0xFF4A4A, 0xFFC23D, 0x46D96B, 0x4AA8FF, 0xFF6AD5};
-    private static final int[] NEEDLES = {0xFF123D22, 0xFF1B5530, 0xFF27693B, 0xFF3C7D4C};
+    private static final Identifier SCENE = texture("ny_bg"), GARLAND = texture("ny_garland"),
+            FLAKE = texture("ny_flake"), GLOW = texture("ny_glow");
+    /** Лампочки ёлки на картинке: x, y (доли) и цвет. */
+    private static final float[][] LIGHTS = {{0.7857f, 0.4651f, 0xFF4646}, {0.7965f, 0.4875f, 0x46D96B}, {0.8074f, 0.496f, 0xFF6AD5}, {0.8183f, 0.4878f, 0xFFC43D}, {0.7792f, 0.5299f, 0xFFC43D}, {0.7938f, 0.5523f, 0x4AA8FF}, {0.8083f, 0.5608f, 0xFF4646}, {0.8229f, 0.5526f, 0x46D96B}, {0.7728f, 0.5947f, 0x46D96B}, {0.791f, 0.6171f, 0xFF6AD5}, {0.8092f, 0.6257f, 0xFFC43D}, {0.8275f, 0.6174f, 0x4AA8FF}, {0.7663f, 0.6595f, 0x4AA8FF}, {0.7882f, 0.6819f, 0xFF4646}, {0.8102f, 0.6905f, 0x46D96B}, {0.8321f, 0.6822f, 0xFF6AD5}, {0.7598f, 0.7243f, 0xFF6AD5}, {0.7855f, 0.7468f, 0xFFC43D}, {0.8111f, 0.7553f, 0x4AA8FF}, {0.8367f, 0.747f, 0xFF4646}, {0.7533f, 0.7892f, 0xFF4646}, {0.7827f, 0.8116f, 0x46D96B}, {0.812f, 0.8201f, 0xFF6AD5}, {0.8414f, 0.8119f, 0xFFC43D}};
+    private static final int[] BULBS = {0xFF4646, 0xFFC43D, 0x46D96B, 0x4AA8FF, 0xFF6AD5};
 
     private Festive() {}
+
+    private static Identifier texture(String name) {
+        return Identifier.of("nedotroga_nv", "textures/gui/" + name + ".png");
+    }
 
     public static String countdown() {
         LocalDateTime now = LocalDateTime.now();
@@ -21,78 +31,48 @@ public final class Festive {
         return "До Нового года: " + left.toDays() + " д " + left.toHoursPart() + " ч " + left.toMinutesPart() + " мин";
     }
 
-    /** Снег и гирлянда поверх всего экрана. */
-    public static void decorate(DrawContext g, int width, int height) {
-        snow(g, width, height, Config.I.liteFestive ? 40 : 110);
-        garland(g, 0, 0, width);
+    private static void sprite(DrawContext g, Identifier id, float x, float y, int size, int argb) {
+        g.getMatrices().pushMatrix();
+        g.getMatrices().translate(x - size / 2f, y - size / 2f); // дробный сдвиг: движение без рывков
+        g.drawTexture(RenderPipelines.GUI_TEXTURED, id, 0, 0, 0f, 0f, size, size, size, size, argb);
+        g.getMatrices().popMatrix();
     }
 
-    public static void snow(DrawContext g, int width, int height, int count) {
+    /** Зимняя ночь на весь экран: ёлка мигает, идёт снег. */
+    public static void scene(DrawContext g, int width, int height) {
+        float scale = Math.max(width / 16f, height / 9f);
+        int w = (int) Math.ceil(scale * 16), h = (int) Math.ceil(scale * 9);
+        int x = (width - w) / 2, y = height - h;
+        g.drawTexture(RenderPipelines.GUI_TEXTURED, SCENE, x, y, 0f, 0f, w, h, w, h);
         double time = System.currentTimeMillis() / 1000.0;
-        for (int i = 0; i < count; i++) {
-            float depth = (i % 7 + 1) / 7f; // дальние снежинки мельче, тусклее и медленнее
-            float size = 0.8f + depth * 2.4f;
-            double x = (i * 83.17 + Math.sin(time * (0.4 + depth) + i) * 9 * depth + time * 4) % (width + 8) - 4;
-            double y = (i * 47.31 + time * (9 + 24 * depth)) % (height + 8) - 4;
-            int alpha = (int) (80 + 150 * depth);
-            if (depth > 0.6f) dot(g, (float) x, (float) y, size, ((alpha / 5) << 24) | 0xDDEBFF, 5);
-            dot(g, (float) x, (float) y, size / 2, (alpha << 24) | 0xFFFFFF, 5);
-        }
-    }
-
-    /** Круг из нескольких полос: намного дешевле построчной заливки. */
-    private static void dot(DrawContext g, float cx, float cy, float radius, int color, int strips) {
-        int scale = Math.max(1, MinecraftClient.getInstance().getWindow().getScaleFactor());
-        float r = radius * scale;
-        g.getMatrices().pushMatrix();
-        g.getMatrices().translate(cx, cy);
-        g.getMatrices().scale(1f / scale, 1f / scale);
-        for (int i = 0; i < strips; i++) {
-            int top = Math.round(-r + 2 * r * i / strips), bottom = Math.round(-r + 2 * r * (i + 1) / strips);
-            double middle = (top + bottom) / 2.0 / Math.max(1f, r);
-            int half = (int) Math.round(r * Math.sqrt(Math.max(0, 1 - middle * middle)));
-            if (bottom > top && half > 0) g.fill(-half, top, half, bottom, color);
-        }
-        g.getMatrices().popMatrix();
-    }
-
-    private static float sag(float x) {
-        return 3 + (float) Math.sin((x % 72) / 72f * Math.PI) * 11;
-    }
-
-    public static void garland(DrawContext g, float left, float top, float width) {
-        Random random = new Random(2027); // одинаковая хвоя в каждом кадре
         boolean lite = Config.I.liteFestive;
-        for (float x = 0; x < width; x += lite ? 3f : 1.2f) {
-            needle(g, left + x, top + sag(x) + random.nextFloat() * 2 - 1, 0.35f + random.nextFloat() * 2.4f,
-                    4 + random.nextFloat() * 5, NEEDLES[random.nextInt(NEEDLES.length)]);
-            if (!lite && random.nextInt(9) == 0) {
-                Ui.round(g, left + x, top + sag(x) - 1 + random.nextFloat() * 3, 2, 1.5f, 0.75f, 0xB0F4FAFF); // иней
+        if (!lite) {
+            for (int i = 0; i < LIGHTS.length; i++) {
+                int alpha = (int) (60 + 150 * (0.5 + 0.5 * Math.sin(time * 2.4 + i * 1.9)));
+                sprite(g, GLOW, x + LIGHTS[i][0] * w, y + LIGHTS[i][1] * h, Math.max(6, w / 70),
+                        (alpha << 24) | (int) LIGHTS[i][2]);
             }
         }
-        double time = System.currentTimeMillis() / 600.0;
-        int index = 0;
-        for (float x = 12; x < width - 6; x += 24, index++) {
-            int color = BULBS[index % BULBS.length];
-            float glow = 0.55f + 0.45f * (float) Math.sin(time + index * 1.7);
-            float cx = left + x, cy = top + sag(x) + 7;
-            for (int layer = 3; layer >= 1; layer--) { // мягкое свечение
-                float r = 2.5f + layer * 2.6f;
-                dot(g, cx, cy, r, ((int) (26 * glow) << 24) | color, 9);
-            }
-            Ui.round(g, cx - 1.5f, cy - 6, 3, 3, 0.8f, 0xFF8A7A55); // патрон
-            Ui.round(g, cx - 3, cy - 4, 6, 9, 3, ((int) (150 + 105 * glow) << 24) | color);
-            Ui.round(g, cx - 1.6f, cy - 2.5f, 1.5f, 3, 0.75f, 0xC0FFFFFF); // блик стекла
+        int flakes = lite ? 18 : 50;
+        for (int i = 0; i < flakes; i++) {
+            float depth = (i % 5 + 1) / 5f;
+            double fx = (i * 83.17 + Math.sin(time * 0.7 + i) * 10 * depth) % width;
+            double fy = (i * 47.31 + time * (10 + 22 * depth)) % (height + 12) - 6;
+            sprite(g, FLAKE, (float) fx, (float) fy, 2 + (int) (depth * 4), ((int) (90 + 140 * depth) << 24) | 0xFFFFFF);
         }
     }
 
-    private static void needle(DrawContext g, float x, float y, float angle, float length, int color) {
-        int scale = Math.max(1, MinecraftClient.getInstance().getWindow().getScaleFactor());
-        g.getMatrices().pushMatrix();
-        g.getMatrices().translate(x, y);
-        g.getMatrices().rotate(angle);
-        g.getMatrices().scale(1f / scale, 1f / scale);
-        g.fill(0, 0, Math.round(length * scale), Math.max(1, scale / 2), color);
-        g.getMatrices().popMatrix();
+    public static void garland(DrawContext g, int left, int top, int width) {
+        for (int x = 0; x < width; x += 256) {
+            g.drawTexture(RenderPipelines.GUI_TEXTURED, GARLAND, left + x, top, 0f, 0f, Math.min(256, width - x), 32, 256, 32);
+        }
+        if (Config.I.liteFestive) return;
+        double time = System.currentTimeMillis() / 600.0;
+        for (int x = 13, i = 0; x < width - 4; x += 26, i++) {
+            float onTile = (x % 256) * 2f;
+            float y = (8 + (float) Math.sin((onTile % 128) / 128f * Math.PI) * 18 + 17) / 2f;
+            int alpha = (int) (20 + 120 * (0.5 + 0.5 * Math.sin(time + i * 1.7)));
+            sprite(g, GLOW, left + x, top + y, 22, (alpha << 24) | BULBS[(x % 256 / 26) % BULBS.length]);
+        }
     }
 }

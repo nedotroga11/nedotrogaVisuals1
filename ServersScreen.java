@@ -67,6 +67,11 @@ public class ServersScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext g, int mouseX, int mouseY, float delta) {
+        if (Config.I.newYear) {
+            Festive.scene(g, width, height);
+            g.fillGradient(0, 0, width, height, 0x90020714, 0x30020714); // затемнение, чтобы читался текст
+            return;
+        }
         g.fillGradient(0, 0, width, height, 0xFF030A22, 0xFF12357E);
         long t = System.currentTimeMillis() / 50;
         for (int i = 0; i < 50; i++) {
@@ -110,7 +115,7 @@ public class ServersScreen extends Screen {
         button(g, 1, "Обычный список", mouseX, mouseY);
         button(g, 2, "Назад", mouseX, mouseY);
         if (Config.I.newYear) {
-            Festive.decorate(g, width, height);
+            Festive.garland(g, 0, 0, width);
             text(g, Festive.countdown(), 24, 36, 1f, 0xFFFFE6A8);
         }
         text(g, "← →  выбор    Enter  играть    Esc  назад", 24, height - 14, 1f, 0xFF8FA6D8);

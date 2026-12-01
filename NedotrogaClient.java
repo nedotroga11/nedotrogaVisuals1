@@ -71,7 +71,11 @@ public class NedotrogaClient implements ClientModInitializer {
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (screen instanceof TitleScreen || screen instanceof GameMenuScreen) {
                 ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> {
-                    if (Config.I.newYear) Festive.decorate(g, s.width, s.height);
+                    if (!Config.I.newYear) return;
+                    Festive.garland(g, 0, 0, s.width);
+                    if (s instanceof TitleScreen) {
+                        g.drawCenteredTextWithShadow(client.textRenderer, Festive.countdown(), s.width / 2, 34, 0xFFFFE6A8);
+                    }
                 });
             }
         });
@@ -79,6 +83,7 @@ public class NedotrogaClient implements ClientModInitializer {
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
             if (player == MinecraftClient.getInstance().player) {
                 Pvp.attacked(entity);
+                Combat.attacked(entity);
                 Effects.attacked(entity);
             }
             return ActionResult.PASS;
@@ -142,5 +147,6 @@ public class NedotrogaClient implements ClientModInitializer {
         Ambient.tick(mc);
         Snow.tick(mc);
         Winter.tick(mc);
+        Combat.tick(mc);
     }
 }

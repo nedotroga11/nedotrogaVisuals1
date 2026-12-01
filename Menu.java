@@ -98,6 +98,14 @@ public class Menu extends Screen {
         }
         tabs.add(new Tab("Элементы", elements));
         tabs.add(new Tab("Бой", List.of(
+                toggle("Счётчик тотемов", () -> c.popCounter, () -> c.popCounter = !c.popCounter),
+                toggle("Перезарядка предметов", () -> c.cooldownHud, () -> c.cooldownHud = !c.cooldownHud),
+                toggle("Круг заряда удара", () -> c.cooldownRing, () -> c.cooldownRing = !c.cooldownRing),
+                toggle("Метка попадания", () -> c.hitMarker, () -> c.hitMarker = !c.hitMarker),
+                toggle("Дистанция последнего удара", () -> c.reachInfo, () -> c.reachInfo = !c.reachInfo),
+                toggle("Цель: здоровье и броня", () -> c.targetExtra, () -> c.targetExtra = !c.targetExtra),
+                toggle("Предупреждать о броне", () -> c.armorWarn, () -> c.armorWarn = !c.armorWarn),
+                toggle("Надписи за серию убийств", () -> c.killBanner, () -> c.killBanner = !c.killBanner),
                 choice("Частицы при ударе", () -> Pvp.PARTICLES[Math.floorMod(c.hitParticle, 9)], () -> c.hitParticle = Math.floorMod(c.hitParticle + 1, 9)),
                 choice("Частицы при крите", () -> Pvp.PARTICLES[Math.floorMod(c.critParticle, 9)], () -> c.critParticle = Math.floorMod(c.critParticle + 1, 9)),
                 choice("Звук удара", () -> Ambient.SOUNDS[Math.floorMod(c.hitSound, Ambient.SOUNDS.length)], () -> {
@@ -123,10 +131,19 @@ public class Menu extends Screen {
                 }),
                 choice("Анимация удара", () -> Effects.ANIMS[Math.floorMod(c.attackAnim, 6)], () -> c.attackAnim = Math.floorMod(c.attackAnim + 1, 6)),
                 toggle("3D-след взмаха", () -> c.slash3d, () -> c.slash3d = !c.slash3d),
+                toggle("Вспышка тотема", () -> c.totemFx, () -> c.totemFx = !c.totemFx),
+                toggle("Волна при приземлении", () -> c.landWave, () -> c.landWave = !c.landWave),
+                toggle("Падающие звёзды ночью", () -> c.shootingStars, () -> c.shootingStars = !c.shootingStars),
                 toggle("Цифры урона", () -> c.damageNumbers, () -> c.damageNumbers = !c.damageNumbers),
                 module("Кольцо на цели", "targetring", () -> c.targetRing),
                 module("Круги при прыжке", "jumpcircle", () -> c.jumpCircle))));
         tabs.add(new Tab("Косметика", List.of(
+                module("Нимб", "halo", () -> c.halo),
+                module("Корона", "crown", () -> c.crown),
+                choice("Рога", () -> Cosmetics.HORNS[Math.floorMod(c.horns, 3)], () -> c.horns = Math.floorMod(c.horns + 1, 3)),
+                module("Шарф", "scarf", () -> c.scarf),
+                module("Питомец-дух", "pet", () -> c.pet),
+                module("Кристаллы на орбите", "orbit", () -> c.orbit),
                 module("Конус (шляпа)", "hat", () -> c.hat),
                 module("Плащ", "cape", () -> c.cape),
                 choice("Узор плаща", () -> PATTERNS[Math.floorMod(c.capePattern, 7)], () -> c.capePattern = Math.floorMod(c.capePattern + 1, 7)),
@@ -182,7 +199,7 @@ public class Menu extends Screen {
                 module("3D-ёлка (ставится перед вами)", "tree", () -> c.tree),
                 module("Шапка Санты (вид F5)", "santahat", () -> c.santaHat),
                 module("Салют в небе", "salute", () -> c.salute),
-                toggle("Снег в этом меню", () -> c.menuSnow, () -> c.menuSnow = !c.menuSnow),
+                toggle("Новогоднее главное меню", () -> c.nyMenu, () -> c.nyMenu = !c.nyMenu),
                 choice("Снег в мире", () -> c.weather == 4 ? "идёт" : "выкл", () -> c.weather = c.weather == 4 ? 0 : 4))));
         tabs.add(new Tab("Мир", List.of(
                 toggle("Подсветка блока", () -> c.blockOutline, () -> c.blockOutline = !c.blockOutline),
@@ -386,9 +403,8 @@ public class Menu extends Screen {
             row(g, options.get(i), listX(), ry, rowWidth(), mouseX, mouseY);
         }
         g.disableScissor();
-        if (c.newYear) Festive.garland(g, x + 6, y - 6, W - 12);
+        if (c.newYear) Festive.garland(g, x + 6, y - 14, W - 12);
         g.getMatrices().popMatrix();
-        if (c.newYear && c.menuSnow) Festive.snow(g, width, height, c.liteFestive ? 30 : 90);
     }
 
     private void row(DrawContext g, Option o, int rx, float ry, int rw, int mouseX, int mouseY) {

@@ -6,7 +6,7 @@ import java.util.List;
 public final class Modules {
     public static final List<String> NAMES = List.of(
             "hud", "killeffect", "hitbox", "hat", "cape", "aura", "trail", "sprint", "weather", "jumpcircle", "targetring", "wings", "fullbright", "fpsboost",
-            "newyear", "tree", "santahat", "salute", "social", "hotkeys", "island", "hitrange", "animations", "inventory");
+            "halo", "crown", "scarf", "pet", "orbit", "newyear", "tree", "santahat", "salute", "social", "hotkeys", "island", "hitrange", "animations", "inventory");
 
     private Modules() {}
 
@@ -29,6 +29,11 @@ public final class Modules {
             case "fpsboost" -> c.fpsBoost;
             case "social" -> c.social;
             case "newyear" -> c.newYear;
+            case "halo" -> c.halo;
+            case "crown" -> c.crown;
+            case "scarf" -> c.scarf;
+            case "pet" -> c.pet;
+            case "orbit" -> c.orbit;
             case "tree" -> c.tree;
             case "santahat" -> c.santaHat;
             case "salute" -> c.salute;
@@ -64,6 +69,11 @@ public final class Modules {
             }
             case "social" -> on = c.social = !c.social;
             case "newyear" -> on = c.newYear = !c.newYear;
+            case "halo" -> on = c.halo = !c.halo;
+            case "crown" -> on = c.crown = !c.crown;
+            case "scarf" -> on = c.scarf = !c.scarf;
+            case "pet" -> on = c.pet = !c.pet;
+            case "orbit" -> on = c.orbit = !c.orbit;
             case "santahat" -> on = c.santaHat = !c.santaHat;
             case "salute" -> on = c.salute = !c.salute;
             case "tree" -> {

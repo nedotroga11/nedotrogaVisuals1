@@ -41,7 +41,11 @@ public class Config {
     public boolean newYear = true, liteFestive = false, countdown = true, salute = false, santaHat = false, tree = false;
     public double treeX, treeY, treeZ;
     public boolean blockOutline = false, healthAlert = true, noHurtCam = false, moduleList = false, supplies = true,
-            gpsBeacon = true, menuSnow = true;
+            gpsBeacon = true, nyMenu = true;
+    public boolean halo = false, crown = false, scarf = false, pet = false, orbit = false, shootingStars = false,
+            landWave = false, totemFx = true, killBanner = true, hitMarker = true, cooldownRing = false,
+            popCounter = true, reachInfo = false, cooldownHud = true, armorWarn = true, targetExtra = true;
+    public int horns = 0;
     public int lowFire = 0, menuAccent = 4;
     public int capePattern = 0, hitAura = 4, hudColor = 4, gpsColor = 2;
     public int hatRadius = 62, hatHeight = 32, hatAlpha = 150, hatSides = 48;
