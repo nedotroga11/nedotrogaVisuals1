@@ -40,6 +40,10 @@ public final class Festive {
 
     /** Зимняя ночь на весь экран: ёлка мигает, идёт снег. */
     public static void scene(DrawContext g, int width, int height) {
+        scene(g, width, height, true);
+    }
+
+    public static void scene(DrawContext g, int width, int height, boolean snow) {
         float scale = Math.max(width / 16f, height / 9f);
         int w = (int) Math.ceil(scale * 16), h = (int) Math.ceil(scale * 9);
         int x = (width - w) / 2, y = height - h;
@@ -53,7 +57,7 @@ public final class Festive {
                         (alpha << 24) | (int) LIGHTS[i][2]);
             }
         }
-        int flakes = lite ? 18 : 50;
+        int flakes = !snow ? 0 : lite ? 18 : 50;
         for (int i = 0; i < flakes; i++) {
             float depth = (i % 5 + 1) / 5f;
             double fx = (i * 83.17 + Math.sin(time * 0.7 + i) * 10 * depth) % width;

@@ -43,10 +43,10 @@ public class Config {
     public boolean blockOutline = false, healthAlert = true, noHurtCam = false, moduleList = false, supplies = true,
             gpsBeacon = true, nyMenu = true;
     public boolean halo = false, crown = false, scarf = false, pet = false, orbit = false, shootingStars = false,
-            landWave = false, totemFx = true, killBanner = true, hitMarker = true, cooldownRing = false,
+            landWave = false, totemFx = true, hitMarker = true, cooldownRing = false,
             popCounter = true, reachInfo = false, cooldownHud = true, armorWarn = true, targetExtra = true;
-    public int horns = 0, hudStyle = 0, safeMode = 0;
-    public boolean eventAlerts = true, timers = true, katana = false, magicCircle = false, butterflies = false;
+    public int horns = 0, safeMode = 0, hudTheme = 0, hudVersion = 0;
+    public boolean eventAlerts = true, timers = true, menuScene = true, katana = false, magicCircle = false, butterflies = false;
     public int lowFire = 0, menuAccent = 4;
     public int capePattern = 0, hitAura = 4, hudColor = 4, gpsColor = 2;
     public int hatRadius = 62, hatHeight = 32, hatAlpha = 150, hatSides = 48;
@@ -63,9 +63,18 @@ public class Config {
 
     public static void load() {
         try {
-            if (Files.exists(FILE)) {
+            if (!Files.exists(FILE)) {
+                I.hudVersion = 3;
+                I.hudOpacity = 72;
+            } else {
                 Config c = GSON.fromJson(Files.readString(FILE), Config.class);
                 if (c != null) I = c;
+                if (I.hudVersion < 3) { // новый HUD: старые позиции элементов не подходят
+                    if (I.hudPos != null) I.hudPos.clear();
+                    if (I.hudScale != null) I.hudScale.clear();
+                    if (I.hudOpacity == 55) I.hudOpacity = 72;
+                }
+                I.hudVersion = 3;
                 if (I.binds == null) I.binds = new HashMap<>();
                 if (I.hudPos == null) I.hudPos = new HashMap<>();
                 if (I.staffNames == null) I.staffNames = new java.util.ArrayList<>();

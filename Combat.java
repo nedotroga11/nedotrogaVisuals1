@@ -17,17 +17,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-/** PvP-информация: тотемы, дистанция удара, метка попадания, серии убийств, броня. */
+/** PvP-информация: тотемы, дистанция удара, метка попадания, броня. */
 public final class Combat {
     private static final Map<String, Integer> POPS = new LinkedHashMap<>();
     private static final Random RANDOM = new Random();
     private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
     private static final boolean[] WARNED = new boolean[4];
     private static Object lastWorld;
-    private static long hitTime, bannerTime, lastKill;
-    private static int knownKills, knownDeaths, streak, ticks;
+    private static long hitTime;
+    private static int ticks;
     private static double reach = -1, fallSpeed;
-    private static String banner = "";
 
     private Combat() {}
 
@@ -79,25 +78,6 @@ public final class Combat {
             POPS.clear();
             reach = -1;
         }
-        long now = System.currentTimeMillis();
-        if (Effects.deaths != knownDeaths) {
-            knownDeaths = Effects.deaths;
-            streak = 0;
-        }
-        if (Effects.kills > knownKills) {
-            streak = now - lastKill < 10000 ? streak + 1 : 1;
-            lastKill = now;
-            banner = switch (streak) {
-                case 1 -> "УБИЙСТВО";
-                case 2 -> "ДВОЙНОЕ УБИЙСТВО";
-                case 3 -> "ТРОЙНОЕ УБИЙСТВО";
-                case 4 -> "МЕГА-СЕРИЯ";
-                default -> "ЛЕГЕНДА ×" + streak;
-            };
-            bannerTime = now;
-        }
-        knownKills = Effects.kills;
-
         if (Config.I.armorWarn && ++ticks % 40 == 0) {
             for (int i = 0; i < ARMOR.length; i++) {
                 ItemStack stack = p.getEquippedStack(ARMOR[i]);
@@ -144,18 +124,6 @@ public final class Combat {
                         i < charge * 28 ? 0xFF000000 | Effects.palette(Config.I.hudColor) : 0x50FFFFFF);
             }
         }
-        long age = now - bannerTime;
-        if (Config.I.killBanner && age < 2500) {
-            float pop = Math.min(1f, age / 160f), fade = Math.min(1f, (2500 - age) / 500f);
-            float size = 2.6f - pop * 1f;
-            int alpha = Math.max(8, (int) (255 * fade));
-            int w = mc.textRenderer.getWidth(banner);
-            g.getMatrices().pushMatrix();
-            g.getMatrices().translate(x, y - 60);
-            g.getMatrices().scale(size, size);
-            Ui.round(g, -w / 2f - 10, -4, w + 20, 16, 8, (alpha / 2 << 24) | 0x101018);
-            g.drawTextWithShadow(mc.textRenderer, banner, -w / 2, 0, (alpha << 24) | 0xFFD23D);
-            g.getMatrices().popMatrix();
-        }
+
     }
 }

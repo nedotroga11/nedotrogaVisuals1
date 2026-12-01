@@ -29,7 +29,7 @@ processResources {
         into 'assets/nedotroga_nv/font'
     }
     // новогодние картинки
-    from(files('ny_bg.png', 'ny_garland.png', 'ny_flake.png', 'ny_glow.png')) {
+    from(files('ny_bg.png', 'ny_garland.png', 'ny_flake.png', 'ny_glow.png', 'hud_icons.png', 'hud_shadow.png')) {
         into 'assets/nedotroga_nv/textures/gui'
     }
 }

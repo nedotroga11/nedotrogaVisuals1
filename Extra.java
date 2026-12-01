@@ -41,6 +41,7 @@ public final class Extra {
     public static void notify(String text) {
         note = text;
         noteTime = System.currentTimeMillis();
+        Hud.toast(text);
     }
 
     public static String note() {

@@ -86,7 +86,6 @@ public class Menu extends Screen {
         flag(0, "Инфо о цели", "здоровье, броня, дистанция", () -> c.targetExtra, () -> c.targetExtra = !c.targetExtra);
         flag(0, "Дистанция удара", "с какого расстояния попали", () -> c.reachInfo, () -> c.reachInfo = !c.reachInfo);
         flag(0, "Броня на исходе", "предупреждение в чат", () -> c.armorWarn, () -> c.armorWarn = !c.armorWarn);
-        flag(0, "Серия убийств", "крупная надпись", () -> c.killBanner, () -> c.killBanner = !c.killBanner);
         flag(0, "Цифры урона", "над ударенной целью", () -> c.damageNumbers, () -> c.damageNumbers = !c.damageNumbers);
         add(0, "Кольцо на цели", "подсветка того, кого бьёте", () -> c.targetRing, () -> Modules.toggle("targetring"),
                 toggle("Призраки вместо кольца", () -> c.ghostTarget, () -> c.ghostTarget = !c.ghostTarget));
@@ -144,10 +143,8 @@ public class Menu extends Screen {
 
         // ---------- HUD ----------
         add(3, "HUD", "вид и расположение", () -> c.hud, () -> Modules.toggle("hud"),
-                choice("Стиль", () -> c.hudStyle == 0 ? "клиент" : "простой", () -> c.hudStyle = c.hudStyle == 0 ? 1 : 0),
+                choice("Тема", () -> Hud.THEMES[Math.floorMod(c.hudTheme, Hud.THEMES.length)], () -> c.hudTheme = Math.floorMod(c.hudTheme + 1, Hud.THEMES.length)),
                 slider("Плотность фона %", () -> c.hudOpacity, v -> c.hudOpacity = v, 0, 100),
-                color("Цвет HUD", () -> c.hudColor, v -> c.hudColor = v),
-                toggle("Минималистичный (простой стиль)", () -> c.hudMinimal, () -> c.hudMinimal = !c.hudMinimal),
                 choice("Двигать и менять размер", () -> "открыть", () -> MinecraftClient.getInstance().setScreen(new ChatScreen("", false))),
                 choice("Позиции", () -> "сбросить", () -> {
                     c.hudPos.clear();
@@ -216,6 +213,7 @@ public class Menu extends Screen {
         add(6, "Снег", "падает и лежит на траве", () -> c.weather == 4, () -> c.weather = c.weather == 4 ? 0 : 4);
 
         // ---------- настройки ----------
+        add(7, "Фон меню", "новогодняя картинка", () -> c.menuScene, () -> c.menuScene = !c.menuScene);
         add(7, "Цвет меню", "акцент", null, null, color("Цвет", () -> c.menuAccent, v -> c.menuAccent = v));
         add(7, "Руки", "положение и размер", null, null,
                 slider("X", () -> c.handX, v -> c.handX = v, -100, 100),
@@ -405,7 +403,12 @@ public class Menu extends Screen {
 
     @Override
     public void renderBackground(DrawContext g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, width, height, (int) (0x90 * open) << 24);
+        if (Config.I.newYear && Config.I.menuScene) {
+            Festive.scene(g, width, height, false); // готовая картинка, без падающего снега
+            g.fill(0, 0, width, height, 0x40000000);
+        } else {
+            g.fill(0, 0, width, height, (int) (0x90 * open) << 24);
+        }
     }
 
     @Override
