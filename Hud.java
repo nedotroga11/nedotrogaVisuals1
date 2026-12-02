@@ -4,7 +4,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.PlayerSkinDrawer;
-import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.entity.EquipmentSlot;
@@ -420,7 +419,11 @@ public final class Hud {
         for (int i = 0; i < list.size(); i++) {
             StatusEffectInstance e = list.get(i);
             int ry = y + 21 + i * 13;
-            g.drawGuiTexture(RenderPipelines.GUI_TEXTURED, InGameHud.getEffectTexture(e.getEffectType()), x + 6, ry - 1, 10, 10);
+            var key = e.getEffectType().getKey();
+            if (key.isPresent()) {
+                g.drawGuiTexture(RenderPipelines.GUI_TEXTURED,
+                        Identifier.ofVanilla("mob_effect/" + key.get().getValue().getPath()), x + 6, ry - 1, 10, 10);
+            }
             write(g, effectName(e), x + 20, ry, 0xFFE2E2EC);
             int seconds = e.getDuration() / 20;
             String time = e.isInfinite() ? "∞" : String.format("%d:%02d", seconds / 60, seconds % 60);
